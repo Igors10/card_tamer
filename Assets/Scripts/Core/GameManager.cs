@@ -30,6 +30,10 @@ public class GameManager : MonoBehaviour
     [HideInInspector] public bool gameOver;
     [HideInInspector] public bool opponentLeft;
     [SerializeField] float opponentLeftMenuDelay = 2f; // online: how long "left the match" stays on the fog before going to the main menu
+    [SerializeField] float reconnectTime = 60f; // online: how long a player whose connection dropped has to come back
+    [SerializeField] float reconnectRetryDelay = 2f; // guest: pause between join tries
+    bool reconnecting; // online: someone's connection dropped, the fog is down until they're back
+    Coroutine reconnectRoutine;
     public int roundNr = 1;
 
     [Header("Managers")]
@@ -108,30 +112,140 @@ public class GameManager : MonoBehaviour
     private void OnEnable()
     {
         // host hears it from the server, the guest from its own connection stopping (host left or connection lost)
-        ConnectionScript.OnRemotePlayerLeft += OnOpponentLeft;
+        ConnectionScript.OnRemotePlayerLeft += OnRemotePlayerLeft;
         ConnectionScript.OnLocalConnectionStopped += OnLocalConnectionStopped;
     }
 
     private void OnDisable()
     {
-        ConnectionScript.OnRemotePlayerLeft -= OnOpponentLeft;
+        ConnectionScript.OnRemotePlayerLeft -= OnRemotePlayerLeft;
         ConnectionScript.OnLocalConnectionStopped -= OnLocalConnectionStopped;
     }
 
-    void OnLocalConnectionStopped(bool wasConnected) => OnOpponentLeft();
+    /// <summary>
+    /// Host: the guest's connection stopped. During the match they get some time to come back
+    /// </summary>
+    void OnRemotePlayerLeft()
+    {
+        if (playerConfig.offlineMatch || opponentLeft || reconnecting) return;
+        if (!matchStarted || gameOver) { OnOpponentLeft(); return; }
+
+        reconnectRoutine = StartCoroutine(WaitForOpponentReconnect());
+    }
 
     /// <summary>
-    /// Online: the other player is gone. Before the match starts back to the main menu, during it the game ends
+    /// This machine's connection stopped. A guest tries to reconnect during the match, a host can't (the lobby closes with it)
     /// </summary>
-    void OnOpponentLeft()
+    void OnLocalConnectionStopped(bool wasConnected)
+    {
+        if (playerConfig.offlineMatch || opponentLeft || reconnecting) return; // failed reconnect tries are handled by GuestReconnect
+        if (GameData.hostingLobby || !matchStarted || gameOver) { OnOpponentLeft(); return; }
+
+        reconnectRoutine = StartCoroutine(GuestReconnect());
+    }
+
+    IEnumerator WaitForOpponentReconnect()
+    {
+        Debug.Log("GameManager: " + opponent.playerName + " lost connection, waiting for them");
+        CoverForReconnect(true);
+
+        for (float timeLeft = reconnectTime; timeLeft > 0f; timeLeft -= Time.deltaTime)
+        {
+            loadingFog.StartLoading(opponent.playerName + " lost connection\nWaiting for them... " + Mathf.CeilToInt(timeLeft));
+            yield return null;
+        }
+
+        reconnectRoutine = null;
+        OnOpponentLeft();
+    }
+
+    IEnumerator GuestReconnect()
+    {
+        Debug.Log("GameManager: connection lost, reconnecting");
+        CoverForReconnect(true);
+        ConnectionScript connection = ConnectionScript.connectionManager;
+        string failMessage = "Couldn't reconnect to the match";
+
+        float endTime = Time.time + reconnectTime;
+        while (Time.time < endTime)
+        {
+            loadingFog.StartLoading("Connection lost\nReconnecting... " + Mathf.CeilToInt(endTime - Time.time));
+
+            // nothing going on: next try (a connected client waits for MatchNetwork, which ends this with OnPlayerReconnected)
+            if (connection.ClientStopped)
+            {
+                var join = connection.JoinAsync(GameData.joinCode);
+                while (!join.IsCompleted) yield return null;
+
+                if (join.IsFaulted)
+                {
+                    Debug.LogWarning("GameManager: reconnect try failed: " + join.Exception);
+                    if (ConnectionScript.IsLobbyGone(join.Exception)) { failMessage = opponent.playerName + " left the match"; break; }
+                    yield return new WaitForSeconds(reconnectRetryDelay);
+                }
+            }
+            yield return null;
+        }
+
+        reconnectRoutine = null;
+        connection.Leave();
+        OnOpponentLeft(failMessage);
+    }
+
+    /// <summary>
+    /// MatchNetwork: a player is back and has every command, both games continue
+    /// </summary>
+    public void OnPlayerReconnected(int seat)
+    {
+        if (!reconnecting) return;
+        Debug.Log("GameManager: seat " + seat + " reconnected");
+
+        if (reconnectRoutine != null) StopCoroutine(reconnectRoutine);
+        reconnectRoutine = null;
+        CoverForReconnect(false);
+    }
+
+    /// <summary>
+    /// The fog covers the board (nothing can be clicked) while waiting, and stays down until released
+    /// </summary>
+    void CoverForReconnect(bool cover)
+    {
+        reconnecting = cover;
+        loadingFog.held = cover;
+
+        if (cover)
+        {
+            loadingFog.gameObject.SetActive(true);
+            StartCoroutine(loadingFog.ApplyLoadingFog(true));
+        }
+        else
+        {
+            loadingFog.StopLoading();
+            StartCoroutine(loadingFog.ApplyLoadingFog(false));
+        }
+    }
+
+    /// <summary>
+    /// Online: the other player is gone (or this player couldn't reconnect). Before the match starts back to the main menu, during it the game ends
+    /// </summary>
+    public void OnOpponentLeft() => OnOpponentLeft(null);
+
+    void OnOpponentLeft(string customMessage)
     {
         if (playerConfig.offlineMatch || opponentLeft) return;
         opponentLeft = true;
 
+        // no more waiting for a reconnect
+        if (reconnectRoutine != null) StopCoroutine(reconnectRoutine);
+        reconnectRoutine = null;
+        if (reconnecting) CoverForReconnect(false);
+        ConnectionScript connection = ConnectionScript.connectionManager;
+        if (connection != null) connection.rejoinAllowed = false;
+
         // left after the game ended, nobody to restart with
         if (gameOver) { managerUI.EnableRematch(false); return; }
 
-        string message = opponent.playerName + " left the match";
+        string message = customMessage ?? opponent.playerName + " left the match";
         Debug.Log("GameManager: " + message);
 
         if (!matchStarted) StartCoroutine(OpponentLeftBeforeStart(message));

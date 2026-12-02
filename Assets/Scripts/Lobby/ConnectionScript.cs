@@ -24,6 +24,7 @@ public class ConnectionScript : MonoBehaviour
     const string rematchScene = "Rematch";
 
     [HideInInspector] public bool acceptingPlayers = true; // switched off once the match starts, so nobody can join mid game
+    [HideInInspector] public bool rejoinAllowed; // server, during a match: a guest whose connection dropped may connect again (replaces their old connection)
 
     /// <summary>
     /// Code of the lobby this machine is hosting, empty when not hosting
@@ -31,6 +32,11 @@ public class ConnectionScript : MonoBehaviour
     public string joinCode { get; private set; } = "";
 
     public NetworkManager networkManager { get; private set; }
+
+    /// <summary>
+    /// This machine's client isn't connected and isn't trying to (a new JoinAsync can start)
+    /// </summary>
+    public bool ClientStopped => networkManager.TransportManager.Transport.GetConnectionState(false) == LocalConnectionState.Stopped;
     UnityTransport unityTransport;
     bool wasConnected = false;
 
@@ -86,8 +92,9 @@ public class ConnectionScript : MonoBehaviour
     {
         await SignInAsync();
 
-        // reserving a spot on a relay server for the guest and getting a code that points to it
-        Allocation allocation = await RelayService.Instance.CreateAllocationAsync(maxPlayers - 1);
+        // reserving spots on a relay server for the guest and getting a code that points to it.
+        // One spare spot: a guest reconnecting can come in before Relay notices their old connection is gone
+        Allocation allocation = await RelayService.Instance.CreateAllocationAsync(maxPlayers);
         string code = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
 
         unityTransport.SetRelayServerData(allocation.ToRelayServerData(relayConnectionType));
@@ -179,6 +186,19 @@ public class ConnectionScript : MonoBehaviour
     public static string NormalizeCode(string code) => (code ?? "").Replace(" ", "").Replace("-", "").Trim().ToUpperInvariant();
 
     /// <summary>
+    /// The exception from JoinAsync means the lobby doesn't exist anymore (host left), so trying again won't help
+    /// </summary>
+    public static bool IsLobbyGone(Exception exception)
+    {
+        if (exception is AggregateException aggregate && aggregate.InnerException != null) exception = aggregate.InnerException;
+        if (!(exception is RelayServiceException relayException)) return false;
+
+        return relayException.Reason == RelayExceptionReason.JoinCodeNotFound
+            || relayException.Reason == RelayExceptionReason.AllocationNotFound
+            || relayException.Reason == RelayExceptionReason.EntityNotFound;
+    }
+
+    /// <summary>
     /// Turns an exception from HostAsync/JoinAsync into a message for the player
     /// </summary>
     public static string GetErrorMessage(Exception exception, bool joining)
@@ -219,6 +239,19 @@ public class ConnectionScript : MonoBehaviour
         }
 
         if (args.ConnectionState != RemoteConnectionState.Started) return;
+
+        // mid match: the guest coming back. Their old connection might not have timed out yet, it's dropped
+        if (rejoinAllowed)
+        {
+            foreach (NetworkConnection other in new List<NetworkConnection>(networkManager.ServerManager.Clients.Values))
+            {
+                if (other == conn || other.IsLocalClient) continue;
+                Debug.Log("ConnectionScript: connection " + conn.ClientId + " rejoins, dropping the old connection " + other.ClientId);
+                turnedAway.Add(other.ClientId);
+                other.Disconnect(true);
+            }
+            return;
+        }
 
         // turning away a third player, or anyone joining after the match started
         if (!acceptingPlayers || networkManager.ServerManager.Clients.Count > maxPlayers)

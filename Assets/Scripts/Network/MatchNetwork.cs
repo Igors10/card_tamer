@@ -28,6 +28,7 @@ public struct MatchCommand
 {
     public int number;      // order given by the server, 0, 1, 2...
     public int seat;        // who made it (set by the server)
+    public int senderNr;    // order of the sender's own commands, so the server can skip ones resent after a reconnect
     public int stateNr;     // GameManager.stateNr when it was made
     public CommandType type;
 
@@ -59,11 +60,17 @@ public class MatchNetwork : NetworkBehaviour
     readonly Dictionary<int, int> seatByClient = new Dictionary<int, int>(); // ClientId -> seat, for players that have loaded the Board
     bool matchStarted;
     int nextCommandNumber;
+    readonly List<MatchCommand> history = new List<MatchCommand>(); // every command sent, a reconnecting player gets the ones they missed
+    readonly int[] receivedFromSeat = new int[ConnectionScript.maxPlayers]; // how many of each seat's own commands arrived (senderNr)
     readonly Dictionary<int, string> firstSnapshots = new Dictionary<int, string>(); // stateNr -> snapshot of whoever got there first
 
     // client
     readonly Queue<MatchCommand> commandQueue = new Queue<MatchCommand>();
     int expectedCommandNumber;
+    int nextCommandToReceive; // commands below this already arrived (resent ones are skipped)
+    readonly Dictionary<int, MatchCommand> receivedEarly = new Dictionary<int, MatchCommand>(); // number -> command that came before an earlier one
+    int nextSenderNr;
+    readonly List<MatchCommand> unconfirmed = new List<MatchCommand>(); // own commands that haven't come back from the server yet, resent after a reconnect
 
     void Awake()
     {
@@ -74,18 +81,21 @@ public class MatchNetwork : NetworkBehaviour
     {
         base.OnStartClient();
 
-        // this player's Board is loaded and the object is spawned, telling the server
-        ClientLoaded(GameData.localSeat);
+        // this player's Board is loaded and the object is spawned (also after reconnecting), telling the server
+        ClientLoaded(GameData.localSeat, nextCommandToReceive);
     }
 
     [ServerRpc(RequireOwnership = false)]
-    void ClientLoaded(int seat, NetworkConnection sender = null)
+    void ClientLoaded(int seat, int firstMissedCommand, NetworkConnection sender = null)
     {
+        if (matchStarted) { Rejoin(sender, seat, firstMissedCommand); return; }
+
         seatByClient[sender.ClientId] = seat;
         Debug.Log("MatchNetwork: client " + sender.ClientId + " (seat " + seat + ") loaded the Board (" + seatByClient.Count + "/" + ConnectionScript.maxPlayers + ")");
 
-        if (matchStarted || seatByClient.Count < ConnectionScript.maxPlayers) return;
+        if (seatByClient.Count < ConnectionScript.maxPlayers) return;
         matchStarted = true;
+        ConnectionScript.connectionManager.rejoinAllowed = true;
 
         int seed = GameRandom.NewSeed();
         int firstSeat = Random.Range(0, ConnectionScript.maxPlayers);
@@ -96,6 +106,71 @@ public class MatchNetwork : NetworkBehaviour
     void StartMatchRpc(int seed, int firstSeat)
     {
         GameManager.instance.StartOnlineMatch(seed, firstSeat);
+    }
+
+    // ==================== RECONNECTING ============================
+    // The game keeps going on the host while the guest is gone (it just waits for their moves).
+    // When they're back, the server sends every command they missed, they resend their own that never arrived
+
+    /// <summary>
+    /// Server: a player's connection dropped and came back with a new connection
+    /// </summary>
+    void Rejoin(NetworkConnection conn, int seat, int firstMissedCommand)
+    {
+        Debug.Log("MatchNetwork: client " + conn.ClientId + " (seat " + seat + ") is back, resending commands from " + firstMissedCommand);
+
+        List<int> oldClients = new List<int>();
+        foreach (KeyValuePair<int, int> pair in seatByClient) if (pair.Value == seat) oldClients.Add(pair.Key);
+        foreach (int clientId in oldClients) seatByClient.Remove(clientId);
+        seatByClient[conn.ClientId] = seat;
+
+        ResumeRpc(conn, receivedFromSeat[seat]);
+        for (int i = firstMissedCommand; i < history.Count; i++) MissedCommandRpc(conn, history[i]);
+        ReconnectedRpc(seat);
+    }
+
+    /// <summary>
+    /// The reconnected player resends its own commands that didn't reach the server
+    /// </summary>
+    [TargetRpc]
+    void ResumeRpc(NetworkConnection conn, int receivedCount)
+    {
+        unconfirmed.RemoveAll(command => command.senderNr < receivedCount);
+        foreach (MatchCommand command in unconfirmed) CommandServer(command);
+    }
+
+    [TargetRpc]
+    void MissedCommandRpc(NetworkConnection conn, MatchCommand command)
+    {
+        ReceiveCommand(command);
+    }
+
+    [ObserversRpc]
+    void ReconnectedRpc(int seat)
+    {
+        GameManager.instance.OnPlayerReconnected(seat);
+    }
+
+    /// <summary>
+    /// Leaving on purpose (menu buttons): the other player doesn't wait for a reconnect. Does nothing in bot matches
+    /// </summary>
+    public static void QuitMatch()
+    {
+        if (instance != null && instance.IsClientInitialized) instance.QuitServer();
+    }
+
+    [ServerRpc(RequireOwnership = false)]
+    void QuitServer(NetworkConnection sender = null)
+    {
+        if (!seatByClient.TryGetValue(sender.ClientId, out int seat)) return;
+        ConnectionScript.connectionManager.rejoinAllowed = false;
+        QuitRpc(seat);
+    }
+
+    [ObserversRpc]
+    void QuitRpc(int seat)
+    {
+        if (seat != GameData.localSeat) GameManager.instance.OnOpponentLeft();
     }
 
     // ==================== COMMANDS ============================
@@ -198,8 +273,12 @@ public class MatchNetwork : NetworkBehaviour
     void SendCommand(MatchCommand command)
     {
         command.stateNr = GameManager.instance.stateNr;
+        command.senderNr = nextSenderNr++;
+        unconfirmed.Add(command);
+
+        // while reconnecting it waits in unconfirmed, ResumeRpc sends it
         Debug.Log("MatchNetwork: sending " + command.type);
-        CommandServer(command);
+        if (IsClientInitialized) CommandServer(command);
     }
 
     [ServerRpc(RequireOwnership = false)]
@@ -207,15 +286,39 @@ public class MatchNetwork : NetworkBehaviour
     {
         if (!seatByClient.TryGetValue(sender.ClientId, out int seat)) return;
 
+        // already got it (resent after a reconnect)
+        if (command.senderNr < receivedFromSeat[seat]) return;
+        receivedFromSeat[seat] = command.senderNr + 1;
+
         command.seat = seat;
         command.number = nextCommandNumber++;
+        history.Add(command);
         CommandRpc(command);
     }
 
     [ObserversRpc]
     void CommandRpc(MatchCommand command)
     {
-        commandQueue.Enqueue(command);
+        ReceiveCommand(command);
+    }
+
+    /// <summary>
+    /// After a reconnect, new commands can arrive before the resent missed ones, so they're put back in order here
+    /// </summary>
+    void ReceiveCommand(MatchCommand command)
+    {
+        // already got it before the connection dropped
+        if (command.number < nextCommandToReceive) return;
+        receivedEarly[command.number] = command;
+
+        while (receivedEarly.TryGetValue(nextCommandToReceive, out MatchCommand next))
+        {
+            receivedEarly.Remove(nextCommandToReceive);
+            nextCommandToReceive++;
+
+            if (next.seat == GameData.localSeat) unconfirmed.RemoveAll(sent => sent.senderNr <= next.senderNr);
+            commandQueue.Enqueue(next);
+        }
     }
 
     void Update()
@@ -404,6 +507,7 @@ public class MatchNetwork : NetworkBehaviour
     /// </summary>
     public void CheckSync()
     {
+        if (!IsClientInitialized) return; // reconnecting, this state isn't compared
         SnapshotServer(GameManager.instance.stateNr, GetSnapshot());
     }
 

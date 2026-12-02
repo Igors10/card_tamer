@@ -483,15 +483,47 @@ Disconnects (GameManager.OnOpponentLeft)
            connection stop; turned away joiners are ignored via turnedAway)
     guest  ConnectionScript.OnLocalConnectionStopped (host left, or this
            player's own connection dropped - can't tell which)
+    both   QuitRpc: the other player left on purpose (MatchNetwork.QuitMatch,
+           called by the settings exit and the game over menu button)
   What happens:
     before the match started (fog) -> "<name> left the match" on the fog,
       main menu after opponentLeftMenuDelay (2s)
-    during the match -> game over screen with that text (ManagerUI.
-      GameOverScreen customText), nothing else gets processed
+    during the match, connection dropped -> reconnecting (below)
+    during the match, left on purpose / reconnect failed -> game over screen
+      with that text (ManagerUI.GameOverScreen customText)
     after a normal game over -> the host's Restart button is hidden
-  Leaving yourself (settings exit, game over menu button) loads the main
-  menu, TitleScreen.Start shuts the network down, the other side gets the
-  event above.
+  Leaving yourself loads the main menu, TitleScreen.Start shuts the network
+  down.
+
+Reconnecting (guest only, GameManager reconnectTime = 60s)
+  Guest's connection drops mid match -> GameManager.GuestReconnect: fog
+    comes down with "Connection lost, Reconnecting... 59", JoinAsync with
+    GameData.joinCode again whenever the client is stopped (every
+    reconnectRetryDelay). Relay says the code is gone (IsLobbyGone) -> host
+    left, game over right away. Time runs out -> game over.
+  Host sees the guest's connection stop -> WaitForOpponentReconnect: fog with
+    "<name> lost connection, Waiting for them... 59", game over when it runs
+    out. The host's game keeps its state, only the fog blocks it.
+  Server: ConnectionScript.rejoinAllowed (set when the match starts, off once
+    someone leaves for good) lets a connection in mid match and drops any old
+    guest connection (it might not have timed out yet). The relay allocation
+    has a spare spot (CreateAllocationAsync(maxPlayers)) for that overlap.
+  Board isn't reloaded: FishNet sees it's already open on the guest (same
+    name) and only respawns MatchNetwork -> OnStartClient -> ClientLoaded
+    again, with the first command number the guest is missing.
+  MatchNetwork.Rejoin (server): moves the seat to the new ClientId, then
+    ResumeRpc (how many of the guest's own commands arrived, the guest
+    resends the rest from `unconfirmed`), MissedCommandRpc for every command
+    in `history` from that number, ReconnectedRpc -> both lift the fog.
+  Commands made while disconnected wait in `unconfirmed` (SendCommand skips
+    the RPC while MatchNetwork isn't initialized). senderNr lets the server
+    skip ones it already got. ReceiveCommand puts commands back in order
+    (receivedEarly), new ones can arrive before the resent ones.
+  LoadingFog.held keeps the fog down: state change lifts (FogTransition)
+    wait until the reconnect is done. ApplyLoadingFog moves to fixed
+    positions and a newer move stops an older one.
+  The host can't reconnect: Relay closes the lobby with the host's
+    connection, so a host drop still ends the match.
 
 Restart (ManagerUI.Rematch)
   Online only the host sees the Restart button (ManagerUI.GameOverScreen ->
@@ -601,7 +633,12 @@ other player types it in. No port forwarding needed.
 -------------------------------------------------------------------------------
 
   - All player decisions of a round are synced, desync check and
-    disconnects are in. No reconnecting: a dropped player can't come back.
+    disconnects are in. A dropped guest can reconnect (60s), a dropped host
+    can't. Reconnecting isn't tested with a real connection drop yet.
+  - Mid match, anyone with the lobby code who connects replaces the guest's
+    connection (rejoinAllowed doesn't check who it is). Fine between friends.
+  - The desync check skips a state change that happened while the guest was
+    disconnected.
   - A desync is only reported, the match keeps going.
   - Face down cards and which copy is the phantom are hidden only on screen:
     both games hold all card data (command model). Fine between friends,

@@ -248,6 +248,7 @@ public class ManagerUI : MonoBehaviour
 
     public void BackToMainMenu()
     {
+        MatchNetwork.QuitMatch();
         SceneManager.LoadScene("Main Menu");
     }
 

@@ -276,7 +276,8 @@ public class HandManager : MonoBehaviour
         bool clashing = FightManager.instance != null && FightManager.instance.Clashing;
         bool discarding = GameManager.instance.discardManager.RoundDiscarding;
         bool forceShow = GameManager.instance.managerUI.workshop.ChoosingStickerCard || (inRound && neverHideInRound && !clashing && !discarding);
-        bool forceHide = !inRound && !forceShow && (activeCard != null || GameManager.instance.managerUI.workshop.drawingCanvas.isDrawing);
+        // the hand is out of the way while a new card is drawn and named
+        bool forceHide = !inRound && !forceShow && (activeCard != null || GameManager.instance.managerUI.workshop.MakingCard);
         RectTransform handRT = hand.GetComponent<RectTransform>();
         float hideSpeed = 0f;
 
@@ -312,7 +313,17 @@ public class HandManager : MonoBehaviour
 
         // Actually moving the hand
         handRT.transform.position += new Vector3(0f, hideSpeed, 0f);
+
+        // not even the hidden hand peeks out while a new card is drawn and named
+        // (faded out instead of turned off, new cards get added to it right when the card is made)
+        bool makingCard = GameManager.instance.managerUI.workshop.MakingCard;
+        if (handGroup == null) handGroup = hand.GetComponent<CanvasGroup>();
+        if (handGroup == null) handGroup = hand.AddComponent<CanvasGroup>();
+        handGroup.alpha = makingCard ? 0f : 1f;
+        handGroup.blocksRaycasts = !makingCard;
     }
+
+    CanvasGroup handGroup;
 
     private void Update()
     {

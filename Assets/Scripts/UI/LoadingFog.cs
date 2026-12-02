@@ -20,6 +20,18 @@ public class LoadingFog : MonoBehaviour
 
     Coroutine loadingLoop;
 
+    Vector3 coverPosition; // the fog starts covering the screen
+    int moveNr; // a newer move stops the older one (reconnecting can bring the fog down in the middle of a transition)
+
+    /// <summary>
+    /// Online reconnecting: while held, the fog doesn't lift (lifts wait until it's released)
+    /// </summary>
+    public bool held;
+
+    void Awake()
+    {
+        coverPosition = transform.localPosition;
+    }
 
     /// <summary>
     /// Enables and disables loading screen/transitions
@@ -28,17 +40,22 @@ public class LoadingFog : MonoBehaviour
     /// <returns></returns>
     public IEnumerator ApplyLoadingFog(bool isApplied)
     {
-        if (isApplied == false) yield return new WaitForSeconds(exitDelay);
+        if (isApplied == false)
+        {
+            yield return new WaitForSeconds(exitDelay);
+            while (held) yield return null;
+        }
 
+        int myMove = ++moveNr;
         float t = 0;
         Vector3 startingPosition = transform.localPosition;
-        float offsetY = (isApplied) ? Camera.main.pixelHeight + 600f : -Camera.main.pixelHeight - 600f;
-        Vector3 targetPosition = startingPosition + new Vector3(0, offsetY, 0);
+        Vector3 targetPosition = (isApplied) ? coverPosition : coverPosition - new Vector3(0, Camera.main.pixelHeight + 600f, 0);
 
         while (t < moveTime)
         {
+            if (moveNr != myMove) yield break;
+
             t += Time.deltaTime;
-            // clamped so it ends exactly on the target, the next move starts from there (the fog moves in and out every round)
             float clampedT = Mathf.Clamp01(t / moveTime);
             float coolT = (isApplied) ? clampedT * clampedT : 1 - (1 - clampedT) * (1 - clampedT);
 

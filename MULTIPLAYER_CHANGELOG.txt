@@ -190,3 +190,18 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
   - Lock choices run in FightManager.LockCards at the end of Fight (after
     Scouts, before Player.EndTurn) instead of at turn start.
     StartTurnLocks replaced by StartBattleTurn (only waits for the rat).
+
+2026-12-02  Reconnecting
+  - A guest whose connection drops mid match gets 60s to come back (was:
+    game over for both). Guest retries the lobby code, the host waits, both
+    behind the fog with a countdown.
+  - MatchNetwork: server keeps a command history, a rejoined guest gets the
+    missed ones (MissedCommandRpc) and resends its own that never arrived
+    (senderNr, unconfirmed, ResumeRpc). Commands are re-ordered on arrival.
+  - Leaving on purpose (menu buttons) sends QuitRpc, the other player gets
+    game over right away instead of waiting.
+  - ConnectionScript.rejoinAllowed, IsLobbyGone, ClientStopped. Relay
+    allocation has one spare spot.
+  - LoadingFog: held flag, fixed positions. Board's fog prefab got a message
+    text (Waiting for opponent... now shows too).
+  - Not tested with two players yet.

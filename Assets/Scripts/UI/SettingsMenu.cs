@@ -104,10 +104,12 @@ public class SettingsMenu : MonoBehaviour
         // actually exiting if user confirms they want to exit
         else if (quitGameOnExit)
         {
+            MatchNetwork.QuitMatch();
             Application.Quit();
         }
         else
         {
+            MatchNetwork.QuitMatch();
             StartCoroutine(ExitGame());
         }
     }

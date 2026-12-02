@@ -28,11 +28,18 @@ public class Workshop : MonoBehaviour
     public DrawingTool drawingCanvas;
     [SerializeField] Sprite placeholderSprite;
 
+    [Header("drawing on the card")]
+    [SerializeField] Card drawingCard; // big empty card with the chosen sticker, the drawing canvas sits where its art goes and the name input on its name
+
+    /// <summary>
+    /// Drawing and naming a new card (the hand is hidden meanwhile)
+    /// </summary>
+    public bool MakingCard => canvasUI.activeInHierarchy;
+
     [Header("refs")]
     Player player;
     CardGenerator generator;
-    [SerializeField] Ability abilityReminder; // chosen sticker shown next to the drawing canvas
-    [SerializeField] float stickerHeight = 66f; // strip size of the option and reminder stickers
+    [SerializeField] float stickerHeight = 66f; // strip size of the sticker choice sticker
     [SerializeField] float stickerFontSize = 28f;
     [SerializeField] GameObject stickerChoiceUI; // "choose a card to attach the sticker to" with the bought sticker above it
     [SerializeField] Ability stickerChoiceSticker;
@@ -320,10 +327,10 @@ public class Workshop : MonoBehaviour
         EnableAbilityOptions(true);
 
         // writing the correct hint text
-        workshopHintText.text = "Choose an ability for a new card";
+        workshopHintText.text = "Choose a card to draw on";
 
         
-        // base sticker options, special or basic
+        // empty cards to pick from, each with a base sticker, special or basic
         string listName = (drawSpecial) ? "special" : "basic";
         List<AbilityObj> pickedAbilities = new List<AbilityObj>();
         for (int a = 0; a < abilityOption.Length; a++)
@@ -333,7 +340,7 @@ public class Workshop : MonoBehaviour
             {
                 Sticker defaultSticker = generator.PickRandomSticker("default");
                 pickedAbilities.Add(defaultSticker.ability);
-                ShowSticker(abilityOption[a].sticker, defaultSticker);
+                abilityOption[a].Show(defaultSticker, player, chosenSecondColor);
                 continue;
             }
 
@@ -342,7 +349,7 @@ public class Workshop : MonoBehaviour
             for (int tries = 0; tries < 20 && pickedAbilities.Contains(stickerToAssign.ability); tries++) stickerToAssign = generator.PickRandomSticker(listName);
             pickedAbilities.Add(stickerToAssign.ability);
 
-            ShowSticker(abilityOption[a].sticker, stickerToAssign);
+            abilityOption[a].Show(stickerToAssign, player, chosenSecondColor);
         }
 
         // Rat explaining the abilities
@@ -429,8 +436,9 @@ public class Workshop : MonoBehaviour
         // writing the correct hint text
         workshopHintText.text = "Draw and name the card";
 
-        // passing the ability
-        ShowSticker(abilityReminder, chosenAbility);
+        // the empty card with its sticker, drawn on and named directly
+        drawingCard.AssignCardData(generator.ConstructNewCard("", new Sprite[2], chosenAbility, chosenSecondColor), player);
+        missingNameText.SetActive(false);
 
         // resetting name input field
         nameInput.text = "";

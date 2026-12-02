@@ -29,8 +29,8 @@ public class Card : MonoBehaviour
     bool defaultPowerColorSaved = false;
     [SerializeField] RectTransform rt;
     [SerializeField] UnitSprite cardSprite;
-    [SerializeField] TextMeshProUGUI nameText;
-    [SerializeField] GameObject cardVisual;
+    [SerializeField] Image nameTag;
+    [SerializeField] TextMeshProUGUI nameText;    [SerializeField] GameObject cardVisual;
     [SerializeField] Image cardBackground;
     public OrderMarker orderMarker;
     [SerializeField] GameObject specialIcon;
@@ -483,6 +483,7 @@ public class Card : MonoBehaviour
     {
         // NAME
         nameText.text = cardData.name;
+        nameTag.color = Colors.instance.BlendColor(player.playerColor, 0.5f);
 
         // SPRITE
         cardSprite.RefreshSprite(cardData.unitSprite, player.playerColor, cardData.secondaryColor);
@@ -701,6 +702,7 @@ public class Card : MonoBehaviour
 
         // sticker strips are hidden under the back (the special star would stick out and give the card away)
         foreach (Ability strip in abilities) strip.gameObject.SetActive(strip.abilityData != null && !showBack);
+        nameTag.gameObject.SetActive(!showBack); // the name tag would stick out of the back and give the card away
     }
 
     /// <summary>
