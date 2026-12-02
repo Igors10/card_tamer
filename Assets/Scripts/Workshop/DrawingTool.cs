@@ -41,6 +41,8 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     [Header("brush cursor")]
     [SerializeField] Color eraserOutlineColor = Color.black;
     [SerializeField] float eraserOutlineWidth = 1.5f; // in screen pixels
+    [SerializeField] Color markerOutlineColor = Color.black; // the marker color can be close to the drawing, the outline shows the brush edge
+    [SerializeField] float markerOutlineWidth = 1.5f; // in screen pixels
     bool isHovered = false;
     Texture2D cursorTexture;
 
@@ -143,7 +145,8 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     // === Brush cursor ===
     /// <summary>
-    /// Builds a smooth circle cursor with the color and on-screen size of the tool's brush (the eraser is an outline)
+    /// Builds a smooth circle cursor with the color and on-screen size of the tool's brush (the eraser is an outline,
+    /// the marker has an outline around its color)
     /// </summary>
     void SetBrushCursor(DrawTool tool)
     {
@@ -152,6 +155,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         int size = Mathf.CeilToInt(radius * 2f) + 2;
         float center = size / 2f;
         bool isEraser = tool == DrawTool.Eraser;
+        bool isMarker = tool == DrawTool.Marker;
         Color fill = isEraser ? eraserOutlineColor : new Color(brushColor.r, brushColor.g, brushColor.b, 1f);
 
         Color[] pixels = new Color[size * size];
@@ -163,7 +167,9 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
                 float distance = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(center, center));
                 float alpha = Mathf.Clamp01(radius - distance + 0.5f);
                 if (isEraser) alpha *= Mathf.Clamp01(distance - (radius - eraserOutlineWidth) + 0.5f); // only the ring
-                pixels[y * size + x] = new Color(fill.r, fill.g, fill.b, fill.a * alpha);
+                Color color = fill;
+                if (isMarker) color = Color.Lerp(fill, markerOutlineColor, Mathf.Clamp01(distance - (radius - markerOutlineWidth) + 0.5f));
+                pixels[y * size + x] = new Color(color.r, color.g, color.b, color.a * alpha);
             }
         }
 

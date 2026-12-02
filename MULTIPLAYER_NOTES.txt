@@ -403,20 +403,20 @@ Attack (CommandType.Attack: index = attacker in the sender's cardsOnField,
   +2-5 power (PowerUpEffect maxAmount), Joker swap chance (FindSwappingJoker,
   rolled per Joker in field order, stops at the first swap), Phantom spot.
   End of every turn: the turn player's Scouts reveal a random face down
-  card (ScoutReveals, field order).
+  card (ScoutReveals, field order), then their Locks lock a chosen
+  opponent card (LockCards, see Choice).
 
 Choice (CommandType.Choice: index = option, -1 = skipped)
   FightManager.ChooseCard asks a player to pick a card: Phantom (which copy
   is the phantom), Seer guess (options built from seenCards in field order),
-  Sneaky / Bandit hide and swap, Lock (turn start, see below). Both games
+  Sneaky / Bandit hide and swap, Lock (turn end, see below). Both games
   ask the same question with the
   same options list. The chooser's click (or right click skip) goes through
   PickChoice -> SendChoice, both games answer with AnswerChoice when it
   comes back. The other game shows "<name> is choosing...".
-  Lock: Player.StartTurn (battle) goes through FightManager.StartTurnLocks
-  first, the real turn start (AIStartTurn / StartRemoteTurn / GameManager
-  .StartTurn) runs after the Lock choices, so waitingForRemote is only set
-  once they're done. Locked cards can't attack (Player.CanAttackWith).
+  Lock: runs at the end of FightManager.Fight (LockCards, after the
+  Scouts), before Player.EndTurn, so the next turn only starts once the
+  Lock choices are done. Locked cards can't attack (Player.CanAttackWith).
 
 Old commands (PlayCard, ChooseTarget) belong to the old lane rules and
   aren't sent anymore.

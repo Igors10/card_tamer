@@ -185,3 +185,8 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
 2026-11-19  Ability color removed (branch experimental-rules)
   - MatchCommand.abilityColor removed, CreateCard sends only the second color
     (leftover of the cut color abilities).
+
+2026-11-29  Lock moved to turn end
+  - Lock choices run in FightManager.LockCards at the end of Fight (after
+    Scouts, before Player.EndTurn) instead of at turn start.
+    StartTurnLocks replaced by StartBattleTurn (only waits for the rat).

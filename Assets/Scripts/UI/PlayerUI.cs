@@ -16,12 +16,22 @@ public class PlayerUI : MonoBehaviour
     public List<SpriteRenderer> stunnedPlaceholders;
     public GameObject UIobj;
     public TextMeshProUGUI playerName;
+    [SerializeField] RectTransform nameBackground; // the black backdrop, resized to fit the name
+    [SerializeField] float nameBackgroundPadding = 60f; // added on both sides of the name
 
     [Header("Hearts")]
-    public GameObject healthbar; // holds the hearts
-    [SerializeField] PlayerHeart heartTemplate; // the first heart, copied until there are GameManager.startingHearts, the row is centered on it
+    public GameObject healthbar; // holds the hearts, hidden in the scene: shown at the start of each round and while the name is hovered
+    [SerializeField] AutoFade healthbarFade;
+    [SerializeField] PlayerHeart heartTemplate; // copied until there are GameManager.startingHearts, the row keeps its height
     [SerializeField] float heartSpacing = 90f;
+    [SerializeField] float heartNameGap = 90f; // from the name's edge to the nearest heart's center, same on both sides
+    [SerializeField] float heartBlinkTime = 1.5f; // the hearts blink this long after one is lost
+    [SerializeField] float heartBlinkInterval = 0.15f;
     readonly List<PlayerHeart> hearts = new List<PlayerHeart>();
+    bool nameHovered;
+    bool heartsHeld; // a heart was lost this round: the hearts stay shown until the workshop
+    Coroutine heartBlink;
+    bool HeartsAlwaysShown => GameManager.instance.managerUI.heartsAlwaysShown;
 
     [Header("Stars")]
     [SerializeField] GameObject starsObj;
@@ -53,6 +63,44 @@ public class PlayerUI : MonoBehaviour
     [SerializeField] GameObject randomLaneIndicator;
     [SerializeField] GameObject mustPlaySpecialIndicator; // sits below the turn hint, so it hides together with it
 
+    [Header("Turn hint")]
+    [SerializeField] GameObject turnHint; // shown during the battle while it's this player's turn
+
+    public void ShowTurnHint(bool show)
+    {
+        turnHint.SetActive(show);
+    }
+
+    /// <summary>
+    /// Fits the backdrop to the name and lines the hearts up next to it, once, a frame after the start
+    /// (the name is set in other Starts: nickname, lobby, bot)
+    /// </summary>
+    IEnumerator LayoutNameAndHearts()
+    {
+        yield return null;
+
+        // the backdrop centers on the drawn text (auto-sized and aligned) and is as wide as it plus padding
+        playerName.ForceMeshUpdate(true); // the opponent's UI can still be hidden
+        Bounds bounds = playerName.textBounds;
+        Transform uiRoot = nameBackground.parent;
+        Vector3 center = uiRoot.InverseTransformPoint(playerName.rectTransform.TransformPoint(bounds.center));
+        float width = Mathf.Abs(uiRoot.InverseTransformVector(playerName.rectTransform.TransformVector(bounds.size)).x);
+
+        nameBackground.localPosition = new Vector3(center.x, nameBackground.localPosition.y, nameBackground.localPosition.z);
+        nameBackground.sizeDelta = new Vector2(width + 2f * nameBackgroundPadding, nameBackground.sizeDelta.y);
+
+        // the hearts go right of the player's name, left of the opponent's. The first heart is the last to be lost, so it sits
+        // next to the name and the row is lost from the outer end
+        float direction = player.isOpponent ? -1f : 1f;
+        float nameEdge = center.x + direction * width / 2f;
+        for (int i = 0; i < hearts.Count; i++)
+        {
+            Transform heart = hearts[i].transform;
+            Vector3 position = uiRoot.InverseTransformPoint(heart.position);
+            position.x = nameEdge + direction * (heartNameGap + heartSpacing * i);
+            heart.position = uiRoot.TransformPoint(position);
+        }
+    }
 
     private void Start()
     {
@@ -64,24 +112,89 @@ public class PlayerUI : MonoBehaviour
         shownTokenPos = (player.isOpponent) ? defaultTokenPos - new Vector3(offsetX, 0, 0) : defaultTokenPos + new Vector3(offsetX, 0, 0);
 
         SpawnHearts();
+        if (HeartsAlwaysShown)
+        {
+            healthbarFade.enabled = false; // no fade in when shown
+            healthbar.SetActive(true);
+        }
         Refresh();
+        StartCoroutine(LayoutNameAndHearts());
     }
 
     /// <summary>
-    /// Copies the heart until there are as many as GameManager.startingHearts, in a row centered where the first one was
+    /// Copies the heart until there are as many as GameManager.startingHearts (LayoutNameAndHearts lines them up)
     /// </summary>
     void SpawnHearts()
     {
         hearts.Add(heartTemplate);
         for (int i = 1; i < GameManager.instance.startingHearts; i++) hearts.Add(Instantiate(heartTemplate, heartTemplate.transform.parent));
+        foreach (PlayerHeart heart in hearts) heart.SetFull(true);
+    }
 
-        RectTransform templateRect = (RectTransform)heartTemplate.transform;
-        Vector2 center = templateRect.anchoredPosition;
-        for (int i = 0; i < hearts.Count; i++)
+    /// <summary>
+    /// Fades the hearts in (restarting the fade), they fade out on their own. While the name is hovered they just stay shown
+    /// </summary>
+    public void ShowHearts()
+    {
+        if (HeartsAlwaysShown) return;
+        healthbar.SetActive(false);
+        healthbar.SetActive(true);
+        if (nameHovered) healthbarFade.ShowInstantly();
+    }
+
+    /// <summary>
+    /// Called by the name backdrop's EventTrigger: the hearts show and hide right away, no fade
+    /// </summary>
+    public void OnNameHover(bool hovered)
+    {
+        nameHovered = hovered;
+        if (heartsHeld || HeartsAlwaysShown) return;
+        healthbar.SetActive(hovered);
+        if (hovered) healthbarFade.ShowInstantly();
+    }
+
+    /// <summary>
+    /// Shows the hearts right away until the workshop (ReleaseHearts), blinking for a bit for the player who lost one
+    /// </summary>
+    public void HoldHearts(bool blink)
+    {
+        heartsHeld = true;
+        healthbar.SetActive(true);
+        if (healthbar.activeInHierarchy) healthbarFade.ShowInstantly();
+
+        if (!blink) return;
+        if (heartBlink != null) StopCoroutine(heartBlink);
+        heartBlink = StartCoroutine(BlinkHearts());
+    }
+
+    IEnumerator BlinkHearts()
+    {
+        bool visible = true;
+        for (float t = 0f; t < heartBlinkTime; t += heartBlinkInterval)
         {
-            ((RectTransform)hearts[i].transform).anchoredPosition = center + new Vector2(heartSpacing * (i - (hearts.Count - 1) / 2f), 0f);
-            hearts[i].SetFull(true);
+            visible = !visible;
+            foreach (PlayerHeart heart in hearts) heart.gameObject.SetActive(visible);
+            yield return new WaitForSeconds(heartBlinkInterval);
         }
+        foreach (PlayerHeart heart in hearts) heart.gameObject.SetActive(true);
+        heartBlink = null;
+    }
+
+    /// <summary>
+    /// The held hearts fade out (at the workshop)
+    /// </summary>
+    public void ReleaseHearts()
+    {
+        if (!heartsHeld) return;
+        heartsHeld = false;
+
+        if (heartBlink != null) StopCoroutine(heartBlink);
+        heartBlink = null;
+        foreach (PlayerHeart heart in hearts) heart.gameObject.SetActive(true);
+
+        if (HeartsAlwaysShown) return;
+        if (healthbar.activeInHierarchy) healthbarFade.FadeOut();
+        else healthbar.SetActive(false);
     }
 
     /// <summary>
@@ -91,18 +204,24 @@ public class PlayerUI : MonoBehaviour
     {
         // REFRESHING HEARTS
         // ==============
-        // hearts are lost from the last one
+        // hearts are lost from the last one. Both players' hearts show until the workshop, the loser's blink
         for (int i = 0; i < hearts.Count; i++)
         {
             bool full = i < player.health;
-            if (hearts[i].IsFull && !full) HeartBreakEffect(hearts[i]);
+            if (hearts[i].IsFull && !full)
+            {
+                HoldHearts(true);
+                GameManager.instance.GetOpponentOfPlayer(player).playerUI.HoldHearts(false);
+                HeartBreakEffect(hearts[i]);
+            }
             hearts[i].SetFull(full);
         }
 
         // REFRESHING CARD COUNT
         if (cardCountObj != null)
         {
-            cardCountObj.SetActive(GameManager.instance.currentState == GameState.PLACING);
+            // the opponent's count stays hidden while arranging
+            cardCountObj.SetActive(GameManager.instance.currentState == GameState.PLACING && !player.isOpponent);
             cardCountText.text = player.cardsInHand.Count.ToString();
         }
 

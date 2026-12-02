@@ -34,6 +34,8 @@ public class Workshop : MonoBehaviour
     [SerializeField] Ability abilityReminder; // chosen sticker shown next to the drawing canvas
     [SerializeField] float stickerHeight = 66f; // strip size of the option and reminder stickers
     [SerializeField] float stickerFontSize = 28f;
+    [SerializeField] GameObject stickerChoiceUI; // "choose a card to attach the sticker to" with the bought sticker above it
+    [SerializeField] Ability stickerChoiceSticker;
     [SerializeField] Toggle saveToGalleryToggle; // drawing is saved when the card is created. Editor saves into the project gallery, builds into the player's save folder
     [SerializeField] GameObject randomPresetButton;
     [SerializeField] UnitPresetList galleryList;
@@ -267,7 +269,7 @@ public class Workshop : MonoBehaviour
     /// </summary>
     public void PlayWelcomeDialogue()
     {
-        if (GameData.firstTimePlaying)
+        if (GameData.FirstTimePlaying)
         {
             StartCoroutine(WelcomeDialogue());
         }
@@ -303,7 +305,7 @@ public class Workshop : MonoBehaviour
         colorSelectUI.SetActive(true);
 
         // first time players have to listen to the welcome dialogue before picking (unlocked in WelcomeDialogue)
-        EnableColorSelect(!GameData.firstTimePlaying);
+        EnableColorSelect(!GameData.FirstTimePlaying);
         workshopHintText.text = "Pick a color you like!";
     }
 
@@ -344,7 +346,7 @@ public class Workshop : MonoBehaviour
         }
 
         // Rat explaining the abilities
-        if (RatSmart.instance.abilitiesExplained == false && GameData.firstTimePlaying)
+        if (RatSmart.instance.abilitiesExplained == false && GameData.FirstTimePlaying)
         {
             StartCoroutine(RatSmart.instance.PlayDialogue("AbilityExplainDial"));
             RatSmart.instance.abilitiesExplained = true;
@@ -373,17 +375,26 @@ public class Workshop : MonoBehaviour
         AudioManager.instance.PlaySFX("ShopStarSFX");
         ChoosingStickerCard = true;
         workshopHintText.text = "Click a card to put the sticker on";
-        foreach (Card card in player.cardsInHand) card.HighlightCard(card.cardData.CanAddSticker);
+        stickerChoiceUI.SetActive(true);
+        ShowSticker(stickerChoiceSticker, boughtSticker);
+        foreach (Card card in player.cardsInHand) card.CardGlow(card.cardData.CanAddSticker);
     }
+
+    /// <summary>
+    /// A sticker is waiting and this hand card can take it
+    /// </summary>
+    public bool IsStickerOption(Card card) => ChoosingStickerCard && card.player == player
+        && player.cardsInHand.Contains(card) && card.cardData.CanAddSticker;
 
     /// <summary>
     /// Card in hand was clicked: gets the chosen sticker if one is waiting
     /// </summary>
     public void TryPutSticker(Card card)
     {
-        if (!ChoosingStickerCard || card.player != player || !player.cardsInHand.Contains(card) || !card.cardData.CanAddSticker) return;
+        if (!IsStickerOption(card)) return;
 
         ChoosingStickerCard = false;
+        stickerChoiceUI.SetActive(false);
         foreach (Card handCard in player.cardsInHand) handCard.HighlightCard(false);
 
         // online the other game puts the same sticker on the same card
@@ -432,7 +443,7 @@ public class Workshop : MonoBehaviour
         randomPresetButton.SetActive(GetUnusedGalleryDrawings().Count > 0);
 
         // Rat explaining the drawing
-        if (RatSmart.instance.drawingExplained == false && GameData.firstTimePlaying)
+        if (RatSmart.instance.drawingExplained == false && GameData.FirstTimePlaying)
         {
             StartCoroutine(RatSmart.instance.PlayDialogue("DrawingExplainDial"));
             RatSmart.instance.drawingExplained = true;

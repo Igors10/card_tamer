@@ -14,7 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
   - You win the round when you knock out all opponent's cards
-  - Higher iq player wins in 68% of all matches
   - Use your brain to play cards strategically
-  - Get as many modifiers on cards as possible
+  - and try to get as many modifiers on cards as possible
   - Good luck!

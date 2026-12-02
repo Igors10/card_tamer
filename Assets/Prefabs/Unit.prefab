@@ -788,7 +788,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &9148819430455530113
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2237,10 +2237,6 @@ PrefabInstance:
       propertyPath: unit
       value: 
       objectReference: {fileID: 9008516459039196607}
-    - target: {fileID: 5031903783797572478, guid: 2c0ad62241e7dc047a59ac1a6174ac7f, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 6178575997929117086, guid: 2c0ad62241e7dc047a59ac1a6174ac7f, type: 3}
       propertyPath: m_Name
       value: die
@@ -2248,14 +2244,6 @@ PrefabInstance:
     - target: {fileID: 6178575997929117086, guid: 2c0ad62241e7dc047a59ac1a6174ac7f, type: 3}
       propertyPath: m_IsActive
       value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6607605388214554378, guid: 2c0ad62241e7dc047a59ac1a6174ac7f, type: 3}
-      propertyPath: m_LocalScale.x
-      value: 0.015
-      objectReference: {fileID: 0}
-    - target: {fileID: 6607605388214554378, guid: 2c0ad62241e7dc047a59ac1a6174ac7f, type: 3}
-      propertyPath: m_LocalScale.y
-      value: 0.015
       objectReference: {fileID: 0}
     - target: {fileID: 6607605388214554378, guid: 2c0ad62241e7dc047a59ac1a6174ac7f, type: 3}
       propertyPath: m_LocalPosition.x

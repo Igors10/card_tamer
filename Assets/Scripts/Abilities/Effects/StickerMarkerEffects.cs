@@ -100,7 +100,7 @@ public class SupportLeftEffect : AbilityEffect
 }
 
 /// <summary>
-/// At the start of its owner's turn locks a chosen opponent card, it can't attack until the owner's next turn (Lock).
+/// At the end of its owner's turn locks a chosen opponent card, it can't attack in the opponent's next turn (Lock).
 /// The last unlocked card can't be locked
 /// </summary>
 [System.Serializable]

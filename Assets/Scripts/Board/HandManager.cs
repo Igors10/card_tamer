@@ -37,6 +37,7 @@ public class HandManager : MonoBehaviour
     [SerializeField] Image arrangeBackdrop; // dims the board while arranging
     [SerializeField] float arrangeCardSpacing = 280f;
     [SerializeField] float arrangeRowWidth = 1600f; // with many cards they get closer together
+    [SerializeField] float arrangeRowFadeTime = 0.3f; // the row fades in after the board title
 
     /// <summary>
     /// Adds a card to player's hand
@@ -225,6 +226,27 @@ public class HandManager : MonoBehaviour
         UpdateHandVisuals(player);
     }
 
+    /// <summary>
+    /// Arranging: the row is hidden (and can't be clicked) while the board title is on screen, then fades in
+    /// </summary>
+    public IEnumerator ShowArrangeRow(bool show)
+    {
+        CanvasGroup group = arrangeRow.GetComponent<CanvasGroup>();
+        if (group == null) group = arrangeRow.gameObject.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = show;
+
+        if (!show) { group.alpha = 0f; yield break; }
+
+        float t = 0;
+        while (t < arrangeRowFadeTime)
+        {
+            t += Time.deltaTime;
+            group.alpha = Mathf.Clamp01(t / arrangeRowFadeTime);
+            yield return null;
+        }
+        group.alpha = 1f;
+    }
+
     void OnStateTransition()
     {
         RefreshOpponentRow();
@@ -249,9 +271,11 @@ public class HandManager : MonoBehaviour
     void HandHidingCheck()
     {
         // hides in all phases when the cursor is away from it
-        // (always shown while picking a card for a new sticker, and in the round if neverHideInRound)
+        // (always shown while picking a card for a new sticker, and in the round if neverHideInRound, except while cards clash or get discarded)
         bool inRound = GameManager.instance.currentState != GameState.BUYING;
-        bool forceShow = GameManager.instance.managerUI.workshop.ChoosingStickerCard || (inRound && neverHideInRound);
+        bool clashing = FightManager.instance != null && FightManager.instance.Clashing;
+        bool discarding = GameManager.instance.discardManager.RoundDiscarding;
+        bool forceShow = GameManager.instance.managerUI.workshop.ChoosingStickerCard || (inRound && neverHideInRound && !clashing && !discarding);
         bool forceHide = !inRound && !forceShow && (activeCard != null || GameManager.instance.managerUI.workshop.drawingCanvas.isDrawing);
         RectTransform handRT = hand.GetComponent<RectTransform>();
         float hideSpeed = 0f;

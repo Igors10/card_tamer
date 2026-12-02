@@ -13,11 +13,10 @@ public class ShopManager : MonoBehaviour
 {
     [Header("refs")]
     [SerializeField] Button[] buttons; // 0- up star; 1- draw card; 2- discard card; 3- draw special
-    [SerializeField] TextMeshProUGUI[] prices;
+    [SerializeField] PriceTag[] priceTags; // same order as the buttons
     [SerializeField] ShopSticker[] stickerOffers; // random stickers for sale, new ones every round
     [SerializeField] Button stickerRefreshButton; // swaps all offered stickers for new ones
-    [SerializeField] TextMeshProUGUI stickerRefreshPriceText;
-    [SerializeField] GameObject freeStickerCoupon; // shown while the player still has a free sticker this visit
+    [SerializeField] PriceTag stickerRefreshPriceTag;
     [SerializeField] TextMeshProUGUI nextStarAmountText;
     [SerializeField] Player player;
     [SerializeField] Workshop workshop;
@@ -107,16 +106,15 @@ public class ShopManager : MonoBehaviour
         bool handFull = player.cardsInHand.Count >= GameManager.instance.maxHandSize;
 
         // refreshing draw card button
-        prices[1].text = drawCardPrice.ToString();
         CheckButtonAvailability(1, drawCardPrice);
         buttons[1].gameObject.SetActive(shopLoaded && !handFull);
 
         // refreshing draw special button (only one special card per player)
-        prices[3].text = drawSpecialPrice.ToString();
         CheckButtonAvailability(3, drawSpecialPrice);
         if (player.HasSpecialCard()) buttons[3].interactable = false;
 
-        // refreshing discard button (only shown with a full hand)
+        // refreshing discard button (only shown with a full hand, its tag shows the reward)
+        priceTags[2].SetPrice(discardReward);
         buttons[2].gameObject.SetActive(shopLoaded && handFull);
         buttons[2].interactable = player.cardsInHand.Count > 1;
 
@@ -126,19 +124,16 @@ public class ShopManager : MonoBehaviour
         foreach (ShopSticker offer in stickerOffers)
         {
             offer.gameObject.SetActive(shopLoaded && offer.Offered != null);
-            offer.PriceText.text = stickerPriceNow.ToString();
             bool affordable = stickerPriceNow <= player.shopStars;
-            offer.PriceText.color = affordable ? Color.black : Color.red;
+            offer.PriceTag.SetPrice(stickerPriceNow, affordable);
             offer.SetDimmed(!affordable);
             offer.Button.interactable = affordable && cardHasRoom;
         }
-        freeStickerCoupon.SetActive(shopLoaded && stickerPriceNow == 0);
 
         // refreshing the sticker refresh button
         stickerRefreshButton.gameObject.SetActive(shopLoaded);
-        stickerRefreshPriceText.text = stickerRefreshPrice.ToString();
         bool canRefresh = stickerRefreshPrice <= player.shopStars;
-        stickerRefreshPriceText.color = canRefresh ? Color.black : Color.red;
+        stickerRefreshPriceTag.SetPrice(stickerRefreshPrice, canRefresh);
         stickerRefreshButton.interactable = canRefresh;
     }
 
@@ -151,7 +146,7 @@ public class ShopManager : MonoBehaviour
 
         // disabling the button if player doesnt have enough
         buttons[buttonID].interactable = available;
-        prices[buttonID].color = (available) ? Color.black : Color.red;
+        priceTags[buttonID].SetPrice(price, available);
     }
 
     void Pay(Player playerToPay, int price)
@@ -180,8 +175,7 @@ public class ShopManager : MonoBehaviour
         starsAlreadyUpgraded = true;
 
         // Paying
-        int starPrice = Convert.ToInt32(prices[0].text);
-        Pay(playerToUpgrade, starPrice);
+        Pay(playerToUpgrade, playerToUpgrade.maxStars); // price was the old max + 1
     }
 
     void DrawCard(Player playerToGetCard)
@@ -189,8 +183,7 @@ public class ShopManager : MonoBehaviour
         GameManager.instance.managerUI.workshop.AbilityOptions();
         
         // Paying
-        int cardPrice = Convert.ToInt32(prices[1].text);
-        Pay(playerToGetCard, cardPrice);
+        Pay(playerToGetCard, drawCardPrice);
     }
 
     void DrawSpecial(Player playerToGetSpecial)
@@ -297,7 +290,6 @@ public class ShopManager : MonoBehaviour
         }
         foreach (ShopSticker offer in stickerOffers) offer.gameObject.SetActive(false);
         stickerRefreshButton.gameObject.SetActive(false);
-        freeStickerCoupon.SetActive(false);
 
         // pause while intro text is on the screen
         while (GameManager.instance.managerUI.stateTransitionObj.activeSelf)

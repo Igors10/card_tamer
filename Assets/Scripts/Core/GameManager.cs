@@ -190,11 +190,11 @@ public class GameManager : MonoBehaviour
         // Loading fog fading away effect
         yield return StartCoroutine(loadingFog.LoadingAnimation(loadingTime));
 
-        // "workshop" text
-        managerUI.StateChangeMessage("Workshop");       
+        // ransom note "workshop" title
+        managerUI.workshopTitle.SetActive(true);
 
-        // pause while intro text is on the screen
-        while (managerUI.stateTransitionObj.activeSelf)
+        // pause while the title is on the screen
+        while (managerUI.workshopTitle.activeSelf)
         {
             yield return null;
         }
@@ -268,7 +268,7 @@ public class GameManager : MonoBehaviour
 
                 // Enabling hand UI
                 gameStateUI[0].SetActive(true);
-                managerUI.turnHint.gameObject.SetActive(false);
+                managerUI.RefreshTurnHints(false);
 
                 // resetting shop values
                 shopManager.ResetShopValues();
@@ -388,15 +388,24 @@ public class GameManager : MonoBehaviour
         else EndTurn();
     }
 
+    /// <summary>
+    /// Battle: your turn message shows right away, the turn itself starts after the rat's comment (StartTurn)
+    /// </summary>
+    public void ShowYourTurn()
+    {
+        yourTurn = true;
+        managerUI.UpdateTurnMessage();
+    }
+
     public void StartTurn()
     {
         Debug.Log("GameManager: [" + player.playerName + "] starting the turn.");
 
         yourTurn = true;
 
-        // updating UI
+        // updating UI (in the battle the turn message already showed, ShowYourTurn)
         managerUI.NewHint(GetState().defaultHintText);
-        managerUI.UpdateTurnMessage();
+        if (currentState != GameState.BATTLING) managerUI.UpdateTurnMessage();
 
         // state specific effects
         switch (GameManager.instance.currentState)
@@ -506,7 +515,25 @@ public class GameManager : MonoBehaviour
         yield return StartCoroutine(loadingFog.ApplyLoadingFog(true));
         managerUI.EnableUI(false);
         TransitionGameState(nextState);
+
+        // back on the board: the arrange cards and the ready button wait for the "board" title
+        bool toBoard = nextState == GameState.PLACING;
+        if (toBoard)
+        {
+            StartCoroutine(handManager.ShowArrangeRow(false));
+            readyButton.button.gameObject.SetActive(false);
+        }
+
         yield return StartCoroutine(loadingFog.ApplyLoadingFog(false));
+        if (!toBoard) yield break;
+
+        // ransom note "board" title once the fog is gone (with the hearts, they stay a bit into arranging), then the cards
+        managerUI.boardTitle.SetActive(true);
+        player.playerUI.ShowHearts();
+        opponent.playerUI.ShowHearts();
+        while (managerUI.boardTitle.activeSelf) yield return null;
+        readyButton.button.gameObject.SetActive(true);
+        yield return StartCoroutine(handManager.ShowArrangeRow(true));
     }
 
     // EVENTS

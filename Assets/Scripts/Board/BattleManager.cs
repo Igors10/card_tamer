@@ -55,7 +55,7 @@ public class BattleManager : MonoBehaviour // info@entrypoint.lv
     IEnumerator EndBattleSequence()
     {
         // no more turns this round
-        GameManager.instance.managerUI.turnHint.gameObject.SetActive(false);
+        GameManager.instance.managerUI.RefreshTurnHints(false);
 
         // phantoms disappear before damage is counted
         FightManager.instance.RemoveAllPhantoms();

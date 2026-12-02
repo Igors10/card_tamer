@@ -94,9 +94,15 @@ MonoBehaviour:
   stunnedPlaceholders: []
   UIobj: {fileID: 0}
   playerName: {fileID: 0}
+  nameBackground: {fileID: 0}
+  nameBackgroundPadding: 60
   healthbar: {fileID: 0}
+  healthbarFade: {fileID: 0}
   heartTemplate: {fileID: 0}
   heartSpacing: 100
+  heartNameGap: 90
+  heartBlinkTime: 3.5
+  heartBlinkInterval: 0.15
   starsObj: {fileID: 0}
   starsText: {fileID: 0}
   shakeLenght: 10
@@ -117,3 +123,4 @@ MonoBehaviour:
   cardCountObj: {fileID: 0}
   randomLaneIndicator: {fileID: 0}
   mustPlaySpecialIndicator: {fileID: 0}
+  turnHint: {fileID: 0}

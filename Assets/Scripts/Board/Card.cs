@@ -19,6 +19,9 @@ public class Card : MonoBehaviour
     public Ability[] abilities = new Ability[CreatureObj.maxStickers]; // sticker strips, first one is the base sticker
     [SerializeField] float[] stripHeights = { 92f, 66f, 46f }; // strip height for a card with 1, 2, 3 stickers
     [SerializeField] float[] stripFontSizes = { 34f, 28f, 24f };
+    [SerializeField] VerticalLayoutGroup stickerLayout; // full strips stack, compact icons sit in a row (laid out in code)
+    [SerializeField] float[] compactIconGaps = { 0f, -20f, -45f }; // cards in a row only show the sticker icons, gap between them by sticker count (negative overlaps the empty edges of the sprites), the text shows when the card is in focus
+    bool compactStickers;
     [SerializeField] TextMeshProUGUI powerText; // base power on the star
     [SerializeField] Image powerBG;
     [SerializeField] Color specialPowerColor = new Color(0.78f, 0.55f, 0.96f);
@@ -47,7 +50,6 @@ public class Card : MonoBehaviour
     [FormerlySerializedAs("guardedFadeTime")]
     [SerializeField] float iconFadeTime = 0.4f;
     [SerializeField] float iconFlashAlpha = 0.8f; // flashing icons (shield, scout) are a bit see-through
-    [SerializeField] GameObject phantomLabel; // only the owner sees which card is the phantom
     public Transform Visual => cardVisual.transform; // everything drawn on the card (the fighting unit's power counter goes here too)
     [HideInInspector] public Unit unit;
     [HideInInspector] public Player player;
@@ -120,7 +122,7 @@ public class Card : MonoBehaviour
     [HideInInspector] public bool onDisplay; // fighting: shown big on the side of the screen, its place in the row waits for it
     [HideInInspector] public int baseRoll; // base power dice result of the current fight (Lowroll)
     [HideInInspector] public bool startedFightFaceDown; // was face down when its current fight started (Ambush)
-    [HideInInspector] public bool locked; // Lock: can't attack until the locking player's next turn
+    [HideInInspector] public bool locked; // Lock: can't attack in its owner's next turn (unlocks at the end of the locking player's next turn)
     [System.NonSerialized] public CardStats stats = new CardStats(); // what the card did this game (game over screen)
     bool specialCostPaid = false;
 
@@ -152,6 +154,51 @@ public class Card : MonoBehaviour
         AnimateHandLayout();
         AnimateVisual();
         RefreshBuffIndicators();
+        if (WantsCompactStickers() != compactStickers) SetStickersCompact(!compactStickers);
+    }
+
+    /// <summary>
+    /// Cards in a row (hand, field) only show the sticker icons. The text shows while the card is hovered,
+    /// highlighted, dragged or clashing (the right click zoom is a separate preview card, it always shows the text).
+    /// A card with one sticker always shows its text, it fits
+    /// </summary>
+    bool WantsCompactStickers()
+    {
+        if (cardData == null || cardData.stickers.Count < 2) return false;
+        if (player == null || !(player.cardsInHand.Contains(this) || player.cardsOnField.Contains(this))) return false;
+        bool inFocus = hovered || hoveredCard == this || targeted || isDragged || onDisplay;
+        return !inFocus;
+    }
+
+    void SetStickersCompact(bool compact)
+    {
+        compactStickers = compact;
+        stickerLayout.enabled = !compact;
+
+        List<Ability> shown = new List<Ability>();
+        foreach (Ability strip in abilities)
+        {
+            if (strip.abilityData == null) continue;
+            strip.SetCompact(compact);
+            shown.Add(strip);
+        }
+
+        // full: the layout stacks the strips again
+        if (!compact)
+        {
+            LayoutRebuilder.MarkLayoutForRebuild((RectTransform)stickerLayout.transform);
+            return;
+        }
+
+        // compact: one row along the bottom of the sticker area, left to right
+        for (int i = 0; i < shown.Count; i++)
+        {
+            RectTransform stripRT = (RectTransform)shown[i].transform;
+            stripRT.anchorMin = stripRT.anchorMax = new Vector2(0.5f, 0f);
+            float iconSize = shown[i].IconSize;
+            float gap = compactIconGaps[Mathf.Min(shown.Count, compactIconGaps.Length) - 1];
+            stripRT.anchoredPosition = new Vector2((iconSize + gap) * (i - (shown.Count - 1) / 2f), iconSize / 2f);
+        }
     }
 
     /// <summary>
@@ -170,8 +217,8 @@ public class Card : MonoBehaviour
             bool attacking = gm.yourTurn == (player == gm.player);
             foreach ((Ability strip, PowerUpEffect effect) in GetEffects<PowerUpEffect>())
             {
-                // the phantom's bonus isn't shown, it would give away which card is the phantom
-                if (effect.condition == PowerUpCondition.IsPhantom || !effect.CouldTrigger(this, attacking)) continue;
+                // the phantom's bonus only shows for its owner (it's how they tell it apart), it would give it away to the opponent
+                if ((effect.condition == PowerUpCondition.IsPhantom && player != gm.player) || !effect.CouldTrigger(this, attacking)) continue;
                 // bonuses that depend on the opposing card (Flanker) get an asterisk, they're only a maybe
                 buffTexts.Add("+" + effect.amount + ((effect.maxAmount > effect.amount) ? "-" + effect.maxAmount : "") + (effect.DependsOnOpposingCard ? "*" : ""));
             }
@@ -238,13 +285,19 @@ public class Card : MonoBehaviour
     }
 
     /// <summary>
+    /// Card has eased into its place in the row (not on display or still gliding back)
+    /// </summary>
+    public bool InHandLayout => inHandLayout;
+
+    /// <summary>
     /// Eases the card to its place and rotation in the hand fan
     /// </summary>
     void AnimateHandLayout()
     {
         if (!inHandLayout) return;
 
-        float easeT = 1 - Mathf.Exp(-layoutEaseSpeed * Time.deltaTime);
+        // normal speed even when animations are sped up (hit stops still freeze it)
+        float easeT = 1 - Mathf.Exp(-layoutEaseSpeed * Time.deltaTime / GameSpeedButton.speed);
 
         // straightening the card while it is being read or dragged
         float targetRotation = (hovered || isDragged) ? 0f : cardRotation;
@@ -304,7 +357,8 @@ public class Card : MonoBehaviour
     /// </summary>
     void AnimateVisual()
     {
-        float deltaTime = Time.deltaTime;
+        // normal speed even when animations are sped up (hit stops still freeze it)
+        float deltaTime = Time.deltaTime / GameSpeedButton.speed;
         if (deltaTime <= 0f) return;
         float easeT = 1 - Mathf.Exp(-visualEaseSpeed * deltaTime);
         Transform visual = cardVisual.transform;
@@ -404,6 +458,7 @@ public class Card : MonoBehaviour
             abilities[i].InitAbility(sticker, this);
             abilities[i].SetSize(stripHeights[stickerCount - 1], stripFontSizes[stickerCount - 1]);
         }
+        if (compactStickers) SetStickersCompact(true); // new strips (a sticker was added) join the icon row
 
         // base power, special cards have a purple star (saved lazily, opponent cards can be initialized before Awake)
         AbilityObj baseSticker = cardData.BaseSticker;
@@ -492,10 +547,17 @@ public class Card : MonoBehaviour
     /// <summary>
     /// Turns the card face down (hidden from the opponent) or face up
     /// </summary>
-    public void SetFaceDown(bool isFaceDown)
+    public void SetFaceDown(bool isFaceDown, bool instant = false)
     {
         faceDown = isFaceDown;
-        if (!holdFace) ShowFace();
+        if (holdFace) return;
+        if (!instant) { ShowFace(); return; }
+
+        // no turning over (a new phantom copy would give itself away)
+        if (flipRoutine != null) StopCoroutine(flipRoutine);
+        flipRoutine = null;
+        flipScaleX = 1f;
+        RefreshFace();
     }
 
     /// <summary>
@@ -639,7 +701,6 @@ public class Card : MonoBehaviour
 
         // sticker strips are hidden under the back (the special star would stick out and give the card away)
         foreach (Ability strip in abilities) strip.gameObject.SetActive(strip.abilityData != null && !showBack);
-        phantomLabel.SetActive(isPhantom && player == GameManager.instance.player);
     }
 
     /// <summary>
@@ -675,6 +736,8 @@ public class Card : MonoBehaviour
         Player localPlayer = GameManager.instance.player;
         bool ownCard = localPlayer.cardsInHand.Contains(this) || localPlayer.cardsOnField.Contains(this);
         if (mouseOver && ownCard && GameManager.instance.handManager.HandHiding) return;
+        // picking a card for a sticker (Lock...): your cards that aren't options don't react
+        if (mouseOver && ownCard && FightManager.instance != null && FightManager.instance.ChoosingCard && !IsPickOption) return;
 
         if (mouseOver) hoveredCard = this;
         else if (hoveredCard == this) hoveredCard = null;
@@ -686,12 +749,21 @@ public class Card : MonoBehaviour
             aimParent = transform.parent;
             hierarchyIndex = transform.GetSiblingIndex();
             transform.SetAsLastSibling();
+            CardGlow(true);
         }
         else if (!mouseOver && aimedCard == this)
         {
             aimedCard = null;
+            CardGlow(false);
             // back to its draw order, unless it left the row meanwhile (went on display to fight)
             if (transform.parent == aimParent) transform.SetSiblingIndex(hierarchyIndex);
+        }
+
+        // picking a card: the options glow, the hovered one gets highlighted
+        if (IsPickOption)
+        {
+            HighlightCard(mouseOver);
+            if (!mouseOver) CardGlow(true);
         }
 
         if (ownCard)
@@ -719,11 +791,25 @@ public class Card : MonoBehaviour
     /// <summary>
     /// Card scales up and lifts towards the middle of the screen, same as a card picked by a sticker (Lock, Scout)
     /// </summary>
-    public void HighlightCard(bool isHightlighted)
+    public void HighlightCard(bool isHightlighted, bool withGlow = true)
     {
-        //glowEffect.SetActive(isHightlighted);
+        CardGlow(isHightlighted && withGlow);
         targeted = isHightlighted;
     }
+
+    /// <summary>
+    /// Glow around the card (cards you can pick glow, the hovered one also gets highlighted)
+    /// </summary>
+    public void CardGlow(bool glowOn)
+    {
+        glowEffect.SetActive(glowOn);
+    }
+
+    /// <summary>
+    /// The local player is picking a card and this is one of the options (sticker card, Phantom, Seer...)
+    /// </summary>
+    bool IsPickOption => (FightManager.instance != null && FightManager.instance.IsChoiceOption(this))
+        || GameManager.instance.managerUI.workshop.IsStickerOption(this);
 
     // ====================
     // Drag

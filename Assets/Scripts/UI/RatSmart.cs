@@ -43,8 +43,11 @@ public class RatSmart : MonoBehaviour
     {
         instance = this;
 
-        // the workshop tutorials come after the first round, when firstTimePlaying is already off, so they only check these
-        if (!GameData.firstTimePlaying)
+        // the rat only talks in the player's very first match (FirstTimePlaying turns off after its first round, so it's checked once here)
+        if (!GameData.FirstTimePlaying) dialoguesOff = true;
+
+        // the workshop tutorials come after the first round, when FirstTimePlaying is already off, so they only check these
+        if (!GameData.FirstTimePlaying)
         {
             shopExplained = true;
             specialExplained = true;

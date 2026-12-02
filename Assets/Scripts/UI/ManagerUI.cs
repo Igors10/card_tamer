@@ -11,7 +11,6 @@ public class ManagerUI : MonoBehaviour
     [Header("refs")]
     [SerializeField] GameObject gameplayUI;
     public TextMeshProUGUI hintMessage;
-    public TextMeshProUGUI turnHint;
     [SerializeField] Color yourTurnColor;
     [SerializeField] Color oppTurnColor;
     [SerializeField] GameObject turnMessageObj;
@@ -20,8 +19,13 @@ public class ManagerUI : MonoBehaviour
     public Workshop workshop;
     [SerializeField] TextMeshProUGUI stateTransitionText;
     public GameObject stateTransitionObj;
+    public GameObject workshopTitle; // ransom note letters shown when entering the workshop (fades out by itself)
+    public GameObject boardTitle; // ransom note letters shown when coming back to the board from the workshop (fades out by itself)
     [SerializeField] GameOverDoodle[] gameOverDoodles;
     public EffectNotifier effectNotifier; // pops up when a sticker of a card that isn't fighting triggers
+
+    [Header("player UI")]
+    public bool heartsAlwaysShown; // the hearts never fade out (otherwise shown at round start, on name hover and when one is lost)
 
     [Header("card preview")]
     [SerializeField] Card previewCard;
@@ -166,15 +170,18 @@ public class ManagerUI : MonoBehaviour
         hintMessage.text = hintText;
     }
 
+    /// <summary>
+    /// The big "YOUR TURN" / "OPPONENT'S TURN" message is still on screen (it fades out by itself)
+    /// </summary>
+    public bool TurnMessageShowing => turnMessageObj.activeSelf;
+
     public void UpdateTurnMessage()
     {
         // play soundeffect
         AudioManager.instance.PlaySFX("RerollSFX");
 
-        // updating turn hint (top of the screen text), only the battle has turns
-        turnHint.gameObject.SetActive(GameManager.instance.currentState == GameState.BATTLING);
-        turnHint.color = (GameManager.instance.yourTurn) ? yourTurnColor : oppTurnColor;
-        turnHint.text = (GameManager.instance.yourTurn) ? "YOUR TURN" : "OPPONENT'S TURN";
+        // updating turn hints (on the player UIs), only the battle has turns
+        RefreshTurnHints(GameManager.instance.currentState == GameState.BATTLING);
 
         // enabling turn message only in the battle (players take turns attacking)
         if (GameManager.instance.currentState != GameState.BATTLING) return;
@@ -183,6 +190,15 @@ public class ManagerUI : MonoBehaviour
         turnMessage.color = (GameManager.instance.yourTurn) ? yourTurnColor : oppTurnColor;
         turnMessage.text = (GameManager.instance.yourTurn) ? "YOUR TURN" : "OPPONENT'S TURN";
         turnMessageObj.SetActive(true);
+    }
+
+    /// <summary>
+    /// The turn hint shows on the UI of whoever's turn it is, show false hides both
+    /// </summary>
+    public void RefreshTurnHints(bool show)
+    {
+        GameManager.instance.player.playerUI.ShowTurnHint(show && GameManager.instance.yourTurn);
+        GameManager.instance.opponent.playerUI.ShowTurnHint(show && !GameManager.instance.yourTurn);
     }
 
     public void GameOverScreen(Player lostPlayer, string customText = null)
@@ -262,7 +278,7 @@ public class ManagerUI : MonoBehaviour
         if (instant) workshop.SetShownInstantly(isEnable);
         else StartCoroutine(workshop.WorkshopAnim(isEnable, moveWorkshopBG));
         hintMessage.gameObject.SetActive(!isEnable);
-        turnHint.gameObject.SetActive(!isEnable);
+        if (isEnable) RefreshTurnHints(false);
         GameManager.instance.opponent.playerUI.UIobj.SetActive(!isEnable);
     }
 }

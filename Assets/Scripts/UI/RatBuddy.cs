@@ -108,7 +108,8 @@ public class RatBuddy : MonoBehaviour
 
     void Add(string key, Card card, bool isHint)
     {
-        if (!GameData.firstTimePlaying || shown.Contains(key)) return;
+        // debug start in placing/shop turns the rat off too
+        if (!GameData.FirstTimePlaying || RatSmart.instance.dialoguesOff || shown.Contains(key)) return;
 
         RSDialogueObj dialogue = Array.Find(buddyLines, x => x.name == key);
         if (dialogue == null || dialogue.line.Count == 0) { Debug.Log("RatBuddy: lines not found for " + key); return; }

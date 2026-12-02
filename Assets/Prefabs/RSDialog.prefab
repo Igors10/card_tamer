@@ -234,8 +234,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Hi hello! My name is Rat Smart
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 9468670dd4a050c4c88ddb1d64bdac2f, type: 2}
-  m_sharedMaterial: {fileID: -2070281718377147791, guid: 9468670dd4a050c4c88ddb1d64bdac2f, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 6ca1b34d1537125498300c30b709449e, type: 2}
+  m_sharedMaterial: {fileID: 1968597898545610232, guid: 6ca1b34d1537125498300c30b709449e, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

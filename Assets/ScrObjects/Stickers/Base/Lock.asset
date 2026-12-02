@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Lock
   m_EditorClassIdentifier: Assembly-CSharp::AbilityObj
   power: 0
-  abilityDescription: Lock a card at turn start
+  abilityDescription: Lock a card at turn end
   isSpecial: 0
   stickerColor: {r: 0.72, g: 0.82, b: 0.9, a: 1}
   hasSide: 0

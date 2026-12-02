@@ -177,8 +177,12 @@ public class Player : MonoBehaviour
         // Triggering player specific events
         StartTurnEvents();
 
-        // battle: Lock stickers lock opponent cards before the turn really starts
-        if (GameManager.instance.currentState == GameState.BATTLING) FightManager.instance.StartTurnLocks(this, BeginTurn);
+        // battle: your turn message, the turn really starts after the rat's comment
+        if (GameManager.instance.currentState == GameState.BATTLING)
+        {
+            if (this == GameManager.instance.player) GameManager.instance.ShowYourTurn();
+            FightManager.instance.StartBattleTurn(BeginTurn);
+        }
         else BeginTurn();
     }
 
@@ -207,7 +211,7 @@ public class Player : MonoBehaviour
         // all cards go to the field face down
         GameManager.instance.handManager.MoveHandToField(this);
 
-        playerUI.Refresh();
+        playerUI.Refresh(); // the hearts show with the board title (GameManager.FogTransition)
     }
 
 
@@ -255,7 +259,10 @@ public class Player : MonoBehaviour
     // Refreshes the battlefield on players side
     public void EndRound()
     {
-        GameData.firstTimePlaying = false;
+        GameData.MarkPlayed();
+
+        // hearts shown since one was lost hide now, at the workshop
+        playerUI.ReleaseHearts();
 
         // the next workshop has free stickers again
         freeStickersUsed = 0;

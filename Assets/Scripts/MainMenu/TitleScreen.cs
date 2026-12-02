@@ -167,8 +167,7 @@ public class TitleScreen : MonoBehaviour
     /// </summary>
     void OnNicknameChanged(string text)
     {
-        GameData.nickname = text.Trim();
-        PlayerPrefs.SetString(GameData.nicknamePrefKey, GameData.nickname);
+        GameData.SaveNickname(text.Trim());
     }
 
     /// <summary>

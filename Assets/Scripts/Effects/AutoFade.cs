@@ -19,7 +19,8 @@ public class AutoFade : MonoBehaviour
     public float fadeInTime;
     [SerializeField] float stayTime;
     [SerializeField] float fadeOutTime;
-    [SerializeField] bool allowSkipToFadeOut;    
+    [SerializeField] bool allowSkipToFadeOut;
+    [SerializeField] bool stayUntilFadeOut; // after the fade in it stays shown until FadeOut is called
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Awake()
     {
@@ -85,6 +86,7 @@ public class AutoFade : MonoBehaviour
 
         // stay
         DefaultObjectAlphas();
+        if (stayUntilFadeOut) yield break;
         if (allowSkipToFadeOut) yield return Animations.instance.SkippablePause(stayTime);
         else yield return new WaitForSeconds(stayTime);
 
@@ -96,8 +98,20 @@ public class AutoFade : MonoBehaviour
     /// Call to fade out the object
     /// </summary>
     /// <param name="fadeOutTime"></param>
+    /// <summary>
+    /// Shows the object fully right away and keeps it shown (no fade out) until FadeOut or it gets disabled. Needs to be active
+    /// </summary>
+    public void ShowInstantly()
+    {
+        StopAllCoroutines();
+        DefaultObjectAlphas();
+    }
+
+    public void FadeOut() => FadeOut(fadeOutTime);
+
     public void FadeOut(float fadeOutT)
     {
+        StopAllCoroutines(); // a fade in still running would fight the fade out
         StartCoroutine(OnlyFadeOut(fadeOutT));
     }
 

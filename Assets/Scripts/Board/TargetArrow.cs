@@ -10,6 +10,12 @@ public class TargetArrow : MonoBehaviour
     [SerializeField] float headGap = 10f; // line stops a little before the head
     Transform from;
     Transform to; // UI object to point at, null = the mouse
+    Quaternion headRestRotation; // rotation set on the head in the prefab, so the head sprite points right
+
+    private void Awake()
+    {
+        headRestRotation = head.localRotation;
+    }
 
     public void Show(Transform fromObject, Transform toObject = null)
     {
@@ -48,6 +54,6 @@ public class TargetArrow : MonoBehaviour
         line.sizeDelta = new Vector2(Mathf.Max(0f, direction.magnitude / scale - headGap), line.sizeDelta.y);
 
         head.position = end;
-        head.rotation = Quaternion.Euler(0f, 0f, angle);
+        head.rotation = Quaternion.Euler(0f, 0f, angle) * headRestRotation;
     }
 }

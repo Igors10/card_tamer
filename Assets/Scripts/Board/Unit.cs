@@ -498,7 +498,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
 
     /// <summary>
     /// Right before the clash the counters show who is stronger: the winner's pops bigger with a green outline and particles,
-    /// the loser's shrinks, darkens and shakes
+    /// the loser's loses its outline, shrinks, darkens and shakes
     /// </summary>
     public IEnumerator ShowFightResult(bool winning)
     {
@@ -520,7 +520,12 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
             powerOutline.material = OutlineMaterial(true);
             ParticleManager.instance.SpawnVFX(powerValue.transform.position, "BuffVFX", counterOnCard);
         }
-        else Animations.instance.ShakeAnim(counter.gameObject, loserShake, resultTime);
+        else
+        {
+            // the loser's buff / debuff outline goes away
+            powerOutline.enabled = false;
+            Animations.instance.ShakeAnim(counter.gameObject, loserShake, resultTime);
+        }
 
         float t = 0;
         while (t < resultTime)
@@ -732,6 +737,20 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
             dice[i].Glow(true);
             dice[i].StartCoroutine(dice[i].FadeAway());
         }
+    }
+
+    /// <summary>
+    /// The clash starts: the dice still on screen fade out quickly so they don't fly around with the unit
+    /// (run on the unit, the die's own coroutines get stopped)
+    /// </summary>
+    public IEnumerator QuickFadeDice()
+    {
+        List<Coroutine> fades = new List<Coroutine>();
+        foreach (D6 die in dice)
+        {
+            if (die.gameObject.activeSelf) fades.Add(StartCoroutine(die.QuickFade()));
+        }
+        foreach (Coroutine fade in fades) yield return fade;
     }
 
     public void DisableRollingUI()

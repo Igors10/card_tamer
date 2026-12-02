@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Pops up before a sticker of a card that isn't fighting triggers (Cheerer, Guard, Joker, Scout...):
-/// shows the card's creature on its owner's color and the sticker, stays a moment, then the effect plays.
+/// shows the sticker (the card itself is highlighted in its row, an opponent's face down card shows a question mark instead), stays a moment, then the effect plays.
 /// The local player's notifier appears where it's placed in the scene, the opponent's mirrored on the right.
 /// A fighting card's own sticker pops up under its unit instead
 /// </summary>
@@ -60,12 +60,14 @@ public class EffectNotifier : MonoBehaviour
             owner.HighlightCard(true);
         }
 
-        portraitBG.color = Colors.Lighten(p.playerColor);
-        // an unknown card (opponent's face down) shows a question mark instead of its creature
+        // the portrait only shows for an unknown card (opponent's face down), as a question mark. A known card is highlighted
+        // in its row already, a second picture of it would split the player's attention
         bool unknown = owner.HiddenFromLocalPlayer;
-        unitSprite.gameObject.SetActive(!unknown);
+        portraitBG.gameObject.SetActive(unknown);
+        portraitBG.color = Colors.Lighten(p.playerColor);
+        unitSprite.gameObject.SetActive(false);
         questionMark.SetActive(unknown);
-        if (!unknown) unitSprite.RefreshSprite(owner.cardData.unitSprite, p.playerColor, owner.cardData.secondaryColor);
+        //if (!unknown) unitSprite.RefreshSprite(owner.cardData.unitSprite, p.playerColor, owner.cardData.secondaryColor);
         sticker.InitAbility(new Sticker(strip.abilityData, strip.onRight), owner);
         if (!string.IsNullOrEmpty(customText)) sticker.SetText(customText);
 

@@ -82,6 +82,7 @@ public class DiscardManager : MonoBehaviour
 
         // nobody lost a card, nothing to destroy
         if (playerPick < 0 && opponentPick < 0) yield break;
+        RoundDiscarding = true;
 
         // little pause before enabling the discards
         yield return new WaitForSeconds(beforeDiscardTime);
@@ -100,7 +101,13 @@ public class DiscardManager : MonoBehaviour
 
         yield return HideDiscardUI();
         FinishDiscard();
+        RoundDiscarding = false;
     }
+
+    /// <summary>
+    /// After the round, from the pause before the discard screen until it closes (the hand hides even if it never hides in the round)
+    /// </summary>
+    public bool RoundDiscarding { get; private set; }
 
     /// <summary>
     /// One player's knocked out cards: Scissor Rat destroys the picked one (-1 = this player lost no cards).
@@ -387,8 +394,8 @@ public class DiscardManager : MonoBehaviour
 
         // hit stop: freezing everything for a split second right as the scissors cut
         Time.timeScale = 0f;
-        yield return new WaitForSecondsRealtime(hitStopTime);
-        Time.timeScale = 1f;
+        yield return new WaitForSecondsRealtime(hitStopTime / GameSpeedButton.speed);
+        Time.timeScale = GameSpeedButton.speed;
     }
 
     /// <summary>

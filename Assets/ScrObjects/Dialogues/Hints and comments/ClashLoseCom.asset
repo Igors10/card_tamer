@@ -15,5 +15,5 @@ MonoBehaviour:
   line:
   - Ouch!
   - '{card} is knocked out'
-  - Don't worry he'll get back next round
-  - (If he survives the scissor rat)
+  - Don't worry it'll get back next round
+  - (If it survives the scissor rat)

@@ -19,6 +19,7 @@ public class Ability : MonoBehaviour
     [SerializeField] Image icon; // sticker icon on the left of the description
     [SerializeField] GameObject glow; // lights up behind the strip while its effect triggers
     [SerializeField] float specialScale = 1.1f; // special stickers are a bit bigger
+    [SerializeField] bool hideIcon; // only the text (the shop hover text, the icon is already shown next to it)
 
     [Header("power numbers in the description (+X and -X get an outline)")]
     [SerializeField] Color buffOutline = Color.white;
@@ -27,6 +28,11 @@ public class Ability : MonoBehaviour
 
     Vector3 restScale;
     bool restScaleSaved;
+
+    // full size, restored when the strip leaves compact mode
+    float stripWidth, stripHeight, stripFontSize;
+    bool stripWidthSaved;
+    bool compact;
 
     // ====================
     // Initialization
@@ -61,7 +67,7 @@ public class Ability : MonoBehaviour
         if (specialStar != null) specialStar.SetActive(abilityData.isSpecial);
         if (icon != null)
         {
-            icon.gameObject.SetActive(abilityData.icon != null);
+            icon.gameObject.SetActive(abilityData.icon != null && !hideIcon);
             icon.sprite = abilityData.icon;
             icon.color = abilityData.IconColor;
         }
@@ -111,15 +117,54 @@ public class Ability : MonoBehaviour
     public void SetSize(float height, float maxFontSize)
     {
         RectTransform rt = (RectTransform)transform;
-        rt.sizeDelta = new Vector2(rt.sizeDelta.x, height);
+        if (!stripWidthSaved) { stripWidth = rt.sizeDelta.x; stripWidthSaved = true; }
+        stripHeight = height;
+        stripFontSize = maxFontSize;
+        if (compact) return; // applied when the strip leaves compact mode
+
+        rt.sizeDelta = new Vector2(stripWidth, height);
         effectDesc.fontSizeMax = maxFontSize;
-        if (icon != null)
+        // no icon: the text gets the same margin on both sides
+        if (hideIcon) effectDesc.rectTransform.offsetMin = new Vector2(-effectDesc.rectTransform.offsetMax.x, effectDesc.rectTransform.offsetMin.y);
+        else if (icon != null)
         {
             float slotSize = Mathf.Min(height * 0.85f, 64f); // icon slot on the left, text starts after it
-            float iconSize = Mathf.Min(height * 1.4f, 110f); // icon is bigger than its slot and spills over the edges
-            icon.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
+            icon.rectTransform.sizeDelta = new Vector2(IconSize, IconSize);
             icon.rectTransform.anchoredPosition = new Vector2(slotSize / 2f + 4f, 0f);
             effectDesc.rectTransform.offsetMin = new Vector2(slotSize + 8f, effectDesc.rectTransform.offsetMin.y);
+        }
+    }
+
+    /// <summary>
+    /// Icon size (next to the text the icon is bigger than its slot and spills over the edges)
+    /// </summary>
+    public float IconSize => compact ? MaxIconSize : Mathf.Min(stripHeight * 1.4f, MaxIconSize);
+    const float MaxIconSize = 110f; // compact icons always have the full size, a few of them fit in a row fine
+
+    /// <summary>
+    /// Compact: only the icon shows (cards in a row), otherwise the whole strip with the paper and the text
+    /// </summary>
+    public void SetCompact(bool isCompact)
+    {
+        if (!stripWidthSaved) SetSize(((RectTransform)transform).sizeDelta.y, effectDesc.fontSizeMax);
+        compact = isCompact;
+
+        if (stickerBG != null) stickerBG.gameObject.SetActive(!compact);
+        effectDesc.gameObject.SetActive(!compact);
+        if (specialStar != null) specialStar.SetActive(!compact && abilityData != null && abilityData.isSpecial);
+
+        if (!compact)
+        {
+            SetSize(stripHeight, stripFontSize);
+            return;
+        }
+
+        // the strip shrinks to the icon
+        ((RectTransform)transform).sizeDelta = new Vector2(IconSize, IconSize);
+        if (icon != null)
+        {
+            icon.rectTransform.sizeDelta = new Vector2(IconSize, IconSize);
+            icon.rectTransform.anchoredPosition = new Vector2(IconSize / 2f, 0f); // anchored to the left edge
         }
     }
 

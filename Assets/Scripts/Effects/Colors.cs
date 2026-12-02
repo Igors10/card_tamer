@@ -23,6 +23,16 @@ public class Colors : MonoBehaviour
         return colorToReturn;
     }
 
+    /// <summary>
+    /// Returns one of the colors available at color select
+    /// </summary>
+    /// <returns></returns>
+    public Color GetRandomColor()
+    {
+        Color randomColor = GameManager.instance.cardDatabase.allPlayerColors[Random.Range(0, GameManager.instance.cardDatabase.allPlayerColors.Count)];
+
+        return randomColor;
+    }
     public Color GetDarkenColor(Color color) => BlendColor(color, secDarkColorCoof, false);
     public Color GetLightenColor(Color color) => Lighten(color);
 

@@ -1,23 +1,26 @@
-using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// One of the stickers offered in the shop. Clicking it buys the sticker, then the player clicks a card in hand to put it on
+/// One of the stickers offered in the shop, only its icon and price show. Hovering it shows the whole sticker with its text next to it.
+/// Clicking it buys the sticker, then the player clicks a card in hand to put it on
 /// </summary>
-public class ShopSticker : MonoBehaviour
+public class ShopSticker : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] Button button;
-    [SerializeField] Ability stickerStrip;
-    [SerializeField] TextMeshProUGUI priceText;
+    [SerializeField] Image icon;
+    [SerializeField] Ability tooltip; // the whole sticker (colored paper and text), shown while hovered
+    [SerializeField] PriceTag priceTag;
     [SerializeField] float stickerHeight = 54f;
     [SerializeField] float stickerFontSize = 24f;
+    [SerializeField] float hoverScale = 1.15f; // the icon grows a bit while hovered
     [SerializeField] float dimmedAlpha = 0.4f; // too expensive stickers fade to this
     CanvasGroup group;
 
     public Sticker Offered { get; private set; } // null once it's bought
     public Button Button => button;
-    public TextMeshProUGUI PriceText => priceText;
+    public PriceTag PriceTag => priceTag;
 
     /// <summary>
     /// Shows a new sticker in the slot (null = empty slot)
@@ -25,23 +28,59 @@ public class ShopSticker : MonoBehaviour
     public void Show(Sticker sticker)
     {
         Offered = sticker;
-        stickerStrip.InitSticker(sticker);
-        if (sticker != null) stickerStrip.SetSize(stickerHeight, stickerFontSize);
-        priceText.gameObject.SetActive(sticker != null);
+        bool hasSticker = sticker != null;
+
+        icon.gameObject.SetActive(hasSticker);
+        if (hasSticker)
+        {
+            icon.sprite = sticker.ability.icon;
+            icon.color = sticker.ability.IconColor;
+        }
+
+        tooltip.InitSticker(sticker);
+        if (hasSticker) tooltip.SetSize(stickerHeight, stickerFontSize);
+        ShowTooltip(false);
+
+        priceTag.gameObject.SetActive(hasSticker);
+    }
+
+    public void OnPointerEnter(PointerEventData eventData) => ShowTooltip(Offered != null);
+
+    public void OnPointerExit(PointerEventData eventData) => ShowTooltip(false);
+
+    void OnDisable() => ShowTooltip(false);
+
+    void ShowTooltip(bool show)
+    {
+        tooltip.gameObject.SetActive(show);
+
+        // drawn over the rest of the UI (Unity turns the sorting off on an inactive canvas, so it's set after enabling)
+        if (show && tooltip.TryGetComponent(out Canvas tooltipCanvas))
+        {
+            tooltipCanvas.overrideSorting = true;
+            tooltipCanvas.sortingOrder = 1; // main UI canvas is 0
+        }
+        icon.transform.localScale = Vector3.one * (show ? hoverScale : 1f);
     }
 
     /// <summary>
-    /// Fades the button and the sticker when the player can't afford it (the price and its star stay clear)
+    /// Fades the icon when the player can't afford it (the price, its star and the hover text stay clear)
     /// </summary>
     public void SetDimmed(bool dimmed)
     {
         if (group == null)
         {
             if (!TryGetComponent(out group)) group = gameObject.AddComponent<CanvasGroup>();
-            // the price has its own group that ignores the fade
-            if (!priceText.TryGetComponent(out CanvasGroup priceGroup)) priceGroup = priceText.gameObject.AddComponent<CanvasGroup>();
-            priceGroup.ignoreParentGroups = true;
+            // the price and the hover text have their own groups that ignore the fade
+            IgnoreFade(priceTag.gameObject);
+            IgnoreFade(tooltip.gameObject);
         }
         group.alpha = dimmed ? dimmedAlpha : 1f;
+    }
+
+    static void IgnoreFade(GameObject child)
+    {
+        if (!child.TryGetComponent(out CanvasGroup childGroup)) childGroup = child.AddComponent<CanvasGroup>();
+        childGroup.ignoreParentGroups = true;
     }
 }

@@ -4,7 +4,10 @@ public static class GameData
 {
     public static string nickname = ""; // typed on the play mode screen of the main menu, saved in PlayerPrefs
     public static bool randomOpponentIdentity = false;
-    public static bool firstTimePlaying = true;
+
+    // Rat Smart tutorials only play in the very first match, remembered between game launches
+    const string playedPrefKey = "playedBefore";
+    public static bool FirstTimePlaying => PlayerPrefs.GetInt(playedPrefKey, 0) == 0;
 
     public const string nicknamePrefKey = "nickname";
     public const string defaultNickname = "Player"; // nickname field on the first launch
@@ -44,5 +47,23 @@ public static class GameData
     {
         colorIndex = index;
         PlayerPrefs.SetInt(colorPrefKey, index);
+        PlayerPrefs.Save(); // written right away, not only on a clean quit
+    }
+
+    public static void SaveNickname(string name)
+    {
+        nickname = name;
+        PlayerPrefs.SetString(nicknamePrefKey, name);
+        PlayerPrefs.Save();
+    }
+
+    /// <summary>
+    /// After the first round of the first match, no more tutorials (also after restarting the game)
+    /// </summary>
+    public static void MarkPlayed()
+    {
+        if (!FirstTimePlaying) return;
+        PlayerPrefs.SetInt(playedPrefKey, 1);
+        PlayerPrefs.Save();
     }
 }
