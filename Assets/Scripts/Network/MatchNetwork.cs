@@ -173,6 +173,31 @@ public class MatchNetwork : NetworkBehaviour
         if (seat != GameData.localSeat) GameManager.instance.OnOpponentLeft();
     }
 
+    // ==================== NOTES ============================
+    // Hand drawn notes between the players. Not commands: they don't change the game, so they aren't ordered or kept
+    // in the history (a note sent while the other player is reconnecting is lost)
+
+    /// <summary>
+    /// Sends the drawing (PNG) to the other player
+    /// </summary>
+    public void SendNote(byte[] png)
+    {
+        if (IsClientInitialized) NoteServer(png);
+    }
+
+    [ServerRpc(RequireOwnership = false)]
+    void NoteServer(byte[] png, NetworkConnection sender = null)
+    {
+        if (!seatByClient.TryGetValue(sender.ClientId, out int seat)) return;
+        NoteRpc(seat, png);
+    }
+
+    [ObserversRpc]
+    void NoteRpc(int seat, byte[] png)
+    {
+        if (seat != GameData.localSeat && NotesUI.instance != null) NotesUI.instance.ReceiveNote(png);
+    }
+
     // ==================== COMMANDS ============================
 
     public void SendReady()

@@ -480,6 +480,13 @@ Debug keys (O, A, K, E, Backspace) change the game on one machine only, so
   they only work in editor bot matches (GameManager.DebugKeysEnabled). New
   debug keys should check it too.
 
+Notes (hand drawn messages instead of a chat, NotesUI)
+  Not commands: MatchNetwork.SendNote(png) -> NoteServer -> NoteRpc to both,
+  the sender's own copy is ignored (seat check). Not numbered, not in the
+  history, so a note sent while the other player is reconnecting is lost.
+  The PNG is the note canvas texture (DrawingTool, player color). Hidden in
+  bot matches.
+
 Disconnects (GameManager.OnOpponentLeft)
   How each side finds out:
     host   ConnectionScript.OnRemotePlayerLeft (server saw the guest's

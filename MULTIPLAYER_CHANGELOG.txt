@@ -213,3 +213,8 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
   - Attacking a Joker: FindDodgingJoker rolls GameRandom (only when the
     target is a Joker), on a dodge one more roll picks the new target.
   - Not tested with two players yet.
+
+2026-12-03  Notes
+  - Hand drawn notes between players: MatchNetwork.SendNote / NoteServer /
+    NoteRpc (PNG bytes), outside the command system. NotesUI shows them.
+  - Not tested with two players yet.

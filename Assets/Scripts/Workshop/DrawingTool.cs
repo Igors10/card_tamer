@@ -12,7 +12,7 @@ public enum DrawTool
 
 public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler, IInitializePotentialDragHandler, IPointerEnterHandler, IPointerExitHandler
 {
-    [Header("refs")]
+    [Header("refs")] // pencil buttons are optional (the note canvas only has the pencil and right click erase)
     [SerializeField] PencilButton primaryColorImage;
     [SerializeField] PencilButton secondaryColorImage; // marker
     [SerializeField] PencilButton eraserButton;
@@ -79,14 +79,14 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         }
     }
 
-    void SetCanvasColors(Color primaryCol, Color secondaryCol)
+    public void SetCanvasColors(Color primaryCol, Color secondaryCol)
     {
         // getting drawing colors
         primaryColor = primaryCol;
-        primaryColorImage.SetColor(primaryColor);
+        if (primaryColorImage != null) primaryColorImage.SetColor(primaryColor);
 
         secondaryColor = secondaryCol;
-        secondaryColorImage.SetColor(secondaryColor);
+        if (secondaryColorImage != null) secondaryColorImage.SetColor(secondaryColor);
 
         // selecting main color
         SelectTool(DrawTool.Pencil);
@@ -102,9 +102,9 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         currentTool = tool;
         brushColor = (tool == DrawTool.Marker) ? secondaryColor : primaryColor;
 
-        primaryColorImage.SelectPencil(tool == DrawTool.Pencil, false);
-        secondaryColorImage.SelectPencil(tool == DrawTool.Marker, false);
-        eraserButton.SelectPencil(tool == DrawTool.Eraser, false);
+        if (primaryColorImage != null) primaryColorImage.SelectPencil(tool == DrawTool.Pencil, false);
+        if (secondaryColorImage != null) secondaryColorImage.SelectPencil(tool == DrawTool.Marker, false);
+        if (eraserButton != null) eraserButton.SelectPencil(tool == DrawTool.Eraser, false);
 
         if (isHovered) SetBrushCursor(tool);
     }
