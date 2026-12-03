@@ -12,6 +12,7 @@ public class UIParticleBurst : MonoBehaviour
     [SerializeField] Sprite[] sparkSprites;
     [SerializeField] int sparkCount = 6;
     [SerializeField] Vector2 sparkSizeRange = new Vector2(18f, 34f);
+    [SerializeField] Color[] sparkColors = { Color.white }; // each spark gets a random one (the ring takes the first)
 
     [Header("movement")]
     [SerializeField] Vector2 speedRange = new Vector2(300f, 750f);
@@ -35,7 +36,10 @@ public class UIParticleBurst : MonoBehaviour
         public float spin;
         public float life;
         public float maxLife;
+        public Color color;
     }
+
+    Color FirstColor => (sparkColors != null && sparkColors.Length > 0) ? sparkColors[0] : Color.white;
 
     /// <summary>
     /// Spawns a burst at given position. Intensity multiplies the amount of particles
@@ -55,7 +59,7 @@ public class UIParticleBurst : MonoBehaviour
         int sparks = Mathf.RoundToInt(sparkCount * intensity);
         for (int i = 0; i < sparks; i++) particles.Add(CreateParticle());
 
-        Image ring = (ringSprite != null) ? CreateImage(ringSprite, Color.white, ringStartSize) : null;
+        Image ring = (ringSprite != null) ? CreateImage(ringSprite, FirstColor, ringStartSize) : null;
 
         float duration = Mathf.Max(lifetimeRange.y, ringTime);
         float t = 0;
@@ -80,7 +84,7 @@ public class UIParticleBurst : MonoBehaviour
                 // shrinking and fading out towards the end of life
                 p.rt.localScale = Vector3.one * (1 - lifeT * lifeT);
                 float alpha = 1 - Mathf.Clamp01((lifeT - 0.6f) / 0.4f);
-                p.image.color = new Color(1f, 1f, 1f, alpha);
+                p.image.color = new Color(p.color.r, p.color.g, p.color.b, p.color.a * alpha);
 
                 if (lifeT >= 1) p.image.enabled = false;
             }
@@ -92,7 +96,8 @@ public class UIParticleBurst : MonoBehaviour
                 float coolT = 1 - (1 - ringT) * (1 - ringT);
                 float size = Mathf.Lerp(ringStartSize, ringEndSize, coolT);
                 ring.rectTransform.sizeDelta = new Vector2(size, size);
-                ring.color = new Color(1f, 1f, 1f, 1 - ringT);
+                Color ringColor = FirstColor;
+                ring.color = new Color(ringColor.r, ringColor.g, ringColor.b, ringColor.a * (1 - ringT));
             }
 
             yield return null;
@@ -104,7 +109,8 @@ public class UIParticleBurst : MonoBehaviour
     Particle CreateParticle()
     {
         Sprite sprite = (sparkSprites != null && sparkSprites.Length > 0) ? sparkSprites[Random.Range(0, sparkSprites.Length)] : null;
-        Image image = CreateImage(sprite, Color.white, Random.Range(sparkSizeRange.x, sparkSizeRange.y));
+        Color color = (sparkColors != null && sparkColors.Length > 0) ? sparkColors[Random.Range(0, sparkColors.Length)] : Color.white;
+        Image image = CreateImage(sprite, color, Random.Range(sparkSizeRange.x, sparkSizeRange.y));
         image.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
 
         float angle = Random.Range(0f, Mathf.PI * 2f);
@@ -117,7 +123,8 @@ public class UIParticleBurst : MonoBehaviour
             image = image,
             velocity = velocity,
             spin = Random.Range(spinRange.x, spinRange.y),
-            maxLife = Random.Range(lifetimeRange.x, lifetimeRange.y)
+            maxLife = Random.Range(lifetimeRange.x, lifetimeRange.y),
+            color = color
         };
     }
 

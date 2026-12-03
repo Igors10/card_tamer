@@ -28,8 +28,14 @@ public class Workshop : MonoBehaviour
     public DrawingTool drawingCanvas;
     [SerializeField] Sprite placeholderSprite;
 
-    [Header("drawing on the card")]
-    [SerializeField] Card drawingCard; // big empty card with the chosen sticker, the drawing canvas sits where its art goes and the name input on its name
+    [Header("drawing, then naming")]
+    [SerializeField] GameObject[] drawStepObjects; // canvas + tools, shown while drawing
+    [SerializeField] GameObject[] nameStepObjects; // card + name input + gallery toggle, shown while naming
+    [SerializeField] Card drawingCard; // big card with the chosen sticker and the drawing as its art, the name input sits on its name
+    [SerializeField] Ability stickerReminder; // chosen sticker shown below the drawing canvas
+    [SerializeField] string nextButtonText = "Next";
+    [SerializeField] string createButtonText = "Create card";
+    bool namingStep;
 
     /// <summary>
     /// Drawing and naming a new card (the hand is hidden meanwhile)
@@ -39,7 +45,7 @@ public class Workshop : MonoBehaviour
     [Header("refs")]
     Player player;
     CardGenerator generator;
-    [SerializeField] float stickerHeight = 66f; // strip size of the sticker choice sticker
+    [SerializeField] float stickerHeight = 66f; // strip size of the sticker reminder and sticker choice sticker
     [SerializeField] float stickerFontSize = 28f;
     [SerializeField] GameObject stickerChoiceUI; // "choose a card to attach the sticker to" with the bought sticker above it
     [SerializeField] Ability stickerChoiceSticker;
@@ -433,11 +439,8 @@ public class Workshop : MonoBehaviour
         // enalbing the drawing canvas gameObject
         canvasUI.SetActive(true);
 
-        // writing the correct hint text
-        workshopHintText.text = "Draw and name the card";
-
-        // the empty card with its sticker, drawn on and named directly
-        drawingCard.AssignCardData(generator.ConstructNewCard("", new Sprite[2], chosenAbility, chosenSecondColor), player);
+        ShowCreationStep(false);
+        ShowSticker(stickerReminder, chosenAbility);
         missingNameText.SetActive(false);
 
         // resetting name input field
@@ -456,6 +459,36 @@ public class Workshop : MonoBehaviour
             StartCoroutine(RatSmart.instance.PlayDialogue("DrawingExplainDial"));
             RatSmart.instance.drawingExplained = true;
         }
+    }
+
+    /// <summary>
+    /// Drawing step: the big canvas. Naming step: the card with the drawing as its art and the name input on it
+    /// </summary>
+    void ShowCreationStep(bool naming)
+    {
+        namingStep = naming;
+        foreach (GameObject obj in drawStepObjects) obj.SetActive(!naming);
+        foreach (GameObject obj in nameStepObjects) obj.SetActive(naming);
+        createButton.GetComponent<ReadyButton>().buttonText.text = naming ? createButtonText : nextButtonText;
+        workshopHintText.text = naming ? "Name the card" : "Draw the card";
+
+        if (naming) drawingCard.AssignCardData(generator.ConstructNewCard("", GetCanvasSprites(), chosenAbility, chosenSecondColor), player);
+    }
+
+    /// <summary>
+    /// The canvas layers as sprites (empty canvas = no sprites)
+    /// </summary>
+    Sprite[] GetCanvasSprites()
+    {
+        Sprite[] sprites = new Sprite[2];
+        if (drawingCanvas.IsCanvasEmpty()) return sprites;
+
+        Texture2D[] canvasTextures = drawingCanvas.GetTextures();
+        for (int i = 0; i < sprites.Length; i++)
+        {
+            if (canvasTextures[i] != null) sprites[i] = Sprite.Create(canvasTextures[i], new Rect(0, 0, drawingCanvas.textureSize, drawingCanvas.textureSize), new Vector2(0.5f, 0.5f));
+        }
+        return sprites;
     }
 
     public void PickAbilityOption(Sticker pickedAbility)
@@ -487,13 +520,20 @@ public class Workshop : MonoBehaviour
         // stop presenting card
         if (createdCardPresenter.gameObject.activeSelf && Input.GetKeyDown(KeyCode.Mouse0)) createdCardPresenter.gameObject.SetActive(false);
 
-        // ctrl + z undo
-        if (Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.Z)) drawingCanvas.UndoStroke();
+        // ctrl + z undo (not while naming, the canvas is hidden then)
+        if (!namingStep && Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.Z)) drawingCanvas.UndoStroke();
     }
 
     public void CreateNewCard()
     {
         AudioManager.instance.PlaySFX("ButtonSFX");
+
+        // drawing done: naming next (an empty canvas skips naming, it becomes a random premade card)
+        if (!namingStep && !drawingCanvas.IsCanvasEmpty())
+        {
+            ShowCreationStep(true);
+            return;
+        }
 
         // if in developers mode save the card
         if (drawingCanvas.developersMode)
@@ -510,14 +550,8 @@ public class Workshop : MonoBehaviour
         // creating the card and giving it to player
         CreatureObj newCardData;
 
-        Sprite[] newCardSprites = new Sprite[2];
         Texture2D[] canvasTextures = drawingCanvas.GetTextures();
-        for (int i = 0; i < newCardSprites.Length; i++)
-        {
-            if (drawingCanvas.IsCanvasEmpty() == false && canvasTextures[i] != null) newCardSprites[i] = Sprite.Create(canvasTextures[i], new Rect(0, 0, drawingCanvas.textureSize, drawingCanvas.textureSize), new Vector2(0.5f, 0.5f));
-        }
-      
-        newCardData = newCardData = generator.ConstructNewCard(nameInput.text, newCardSprites, chosenAbility, chosenSecondColor);
+        newCardData = generator.ConstructNewCard(nameInput.text, GetCanvasSprites(), chosenAbility, chosenSecondColor);
 
         // if the canvas is empty applying a random unit sprite and name instead
         UnitPreset randomUnitPreset = null;

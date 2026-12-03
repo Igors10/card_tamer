@@ -7,7 +7,17 @@ public static class GameData
 
     // Rat Smart tutorials only play in the very first match, remembered between game launches
     const string playedPrefKey = "playedBefore";
-    public static bool FirstTimePlaying => PlayerPrefs.GetInt(playedPrefKey, 0) == 0;
+    public static bool FirstTimePlaying => PlayerPrefs.GetInt(playedPrefKey, 0) == 0 || TutorialToggleOn;
+
+    // the game manager's "show tutorial" debug toggle. Found directly, other Awakes can run before the game manager's
+    static bool TutorialToggleOn
+    {
+        get
+        {
+            GameManager manager = (GameManager.instance != null) ? GameManager.instance : Object.FindFirstObjectByType<GameManager>();
+            return manager != null && manager.ShowTutorial;
+        }
+    }
 
     public const string nicknamePrefKey = "nickname";
     public const string defaultNickname = "Player"; // nickname field on the first launch

@@ -27,11 +27,20 @@ public class AudioManager : MonoBehaviour
     float savedMusicVolume = 0;
     bool isMusicMuted = false;
 
+    // mute settings are saved so every scene's AudioManager starts with them
+    const string SoundMutedKey = "SoundMuted";
+    const string MusicMutedKey = "MusicMuted";
+    public bool SoundMuted => isSoundMuted;
+    public bool MusicMuted => isMusicMuted;
+
 
     private void Awake()
     {
         instance = this;
+        savedMusicVolume = musicSource.volume;
         CreateSfxSources();
+        MuteSound(PlayerPrefs.GetInt(SoundMutedKey, 0) == 1);
+        MuteMusic(PlayerPrefs.GetInt(MusicMutedKey, 0) == 1);
         StartCoroutine(PlayMusic());
     }
 
@@ -118,8 +127,10 @@ public class AudioManager : MonoBehaviour
     /// <param name="mute"></param>
     public bool MuteSound(bool mute)
     {
+        isSoundMuted = mute;
         audioSource.mute = mute;
         foreach (AudioSource source in sfxSources) source.mute = mute;
+        PlayerPrefs.SetInt(SoundMutedKey, mute ? 1 : 0);
 
         // returns true if sound was muted
         return audioSource.mute;
@@ -132,20 +143,10 @@ public class AudioManager : MonoBehaviour
     public bool MuteMusic(bool mute)
     {
         isMusicMuted = mute;
+        PlayerPrefs.SetInt(MusicMutedKey, mute ? 1 : 0);
 
-        if (mute)
-        {
-            // saving the volume value
-            savedMusicVolume = musicSource.volume;
-
-            // setting volume to 0
-            musicSource.volume = 0;
-        }
-        else
-        {
-            // setting the volume back to pre-muted saved value
-            musicSource.volume = savedMusicVolume;
-        }
+        // volume goes to 0 while muted, back to the scene's music volume (saved in Awake) when unmuted
+        musicSource.volume = mute ? 0 : savedMusicVolume;
 
         // returns true if music was muted
         return isMusicMuted;

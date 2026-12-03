@@ -171,6 +171,37 @@ public class SwapAttackerEffect : AbilityEffect
 }
 
 /// <summary>
+/// At the end of its owner's turn a chosen opponent card gets random stickers until the end of the round (Joker)
+/// </summary>
+[System.Serializable]
+public class ScrambleStickersEffect : AbilityEffect
+{
+    public ScrambleStickersEffect()
+    {
+        trigger = EffectTrigger.Manual;
+    }
+
+    protected override IEnumerator Execute(EffectContext ctx) { yield break; }
+}
+
+/// <summary>
+/// An attack on this card can move to another random card of its owner, the card flips face up when it does (Joker)
+/// </summary>
+[System.Serializable]
+public class RetargetAttackEffect : AbilityEffect
+{
+    [Tooltip("Chance in % that an attack on this card hits another card instead")]
+    public int chancePercent = 50;
+
+    public RetargetAttackEffect()
+    {
+        trigger = EffectTrigger.Manual;
+    }
+
+    protected override IEnumerator Execute(EffectContext ctx) { yield break; }
+}
+
+/// <summary>
 /// At the start of the battle the card gets a phantom copy in a random spot (Phantom). The phantom's power comes from
 /// a PowerUpEffect with the IsPhantom condition. Revealing one of them reveals both
 /// </summary>

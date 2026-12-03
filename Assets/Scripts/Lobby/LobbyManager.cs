@@ -371,7 +371,7 @@ public class LobbyManager : MonoBehaviour
         local.RequestStartMatch();
     }
 
-    void LeaveButton()
+    public void LeaveButton()
     {
         // leaving the lobby goes back to the main menu (closing the lobby if we're the host)
         if (matchStarting) return;

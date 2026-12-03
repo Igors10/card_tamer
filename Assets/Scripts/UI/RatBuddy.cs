@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Rat Smart on the side of the screen during the first game: talks while the game goes on (no dim, no clicking through).
+/// Rat Smart on the side of the screen during the first game: talks while the game goes on (no dim, clicking the bubble skips a line).
 /// Hint = stays on its last line until ClearHint (the player did the action), comment = goes away by itself.
 /// Every line set plays once, {card} in a line is replaced with the card's name
 /// </summary>
@@ -15,7 +15,8 @@ public class RatBuddy : MonoBehaviour
     public static RatBuddy instance;
 
     [Header("refs")]
-    [SerializeField] GameObject bubble; // avatar + text box, nothing in it catches clicks
+    [SerializeField] GameObject bubble; // avatar + text box, clicking them skips the current line
+    [SerializeField] Button skipButton; // on the bubble
     [SerializeField] Image ratAvatar;
     [SerializeField] TextMeshProUGUI ratText;
 
@@ -50,6 +51,15 @@ public class RatBuddy : MonoBehaviour
     {
         instance = this;
         bubble.SetActive(false);
+        skipButton.onClick.AddListener(SkipLine);
+    }
+
+    /// <summary>
+    /// Clicked the bubble: the next line comes right away. A hint's last line stays, it waits for the player's action
+    /// </summary>
+    void SkipLine()
+    {
+        if (playing && !onHintLastLine) skipLine = true;
     }
 
     void Start()
@@ -89,6 +99,7 @@ public class RatBuddy : MonoBehaviour
     public bool IsTalking => (playing && !onHintLastLine) || queue.Count > 0;
     bool playing;
     bool onHintLastLine;
+    bool skipLine;
 
     /// <summary>
     /// The game waits here until the rat is done talking, so the player can read it before the next thing happens
@@ -141,7 +152,8 @@ public class RatBuddy : MonoBehaviour
 
                     float t = 0;
                     float time = lineTime + line.Length * lineTimePerChar;
-                    while (t < time && !entry.cleared)
+                    skipLine = false;
+                    while (t < time && !entry.cleared && !skipLine)
                     {
                         t += Time.deltaTime;
                         yield return null;

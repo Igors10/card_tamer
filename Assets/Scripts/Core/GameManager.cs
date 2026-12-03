@@ -73,6 +73,8 @@ public class GameManager : MonoBehaviour
     [Header("debug (editor bot matches only)")]
     [SerializeField] bool debugStartInPlacing; // skips the card making, both players start arranging random cards
     [SerializeField] bool debugStartInShop; // skips the card making, both players start in the shop with random cards
+    [SerializeField] bool debugShowTutorial; // Rat Smart talks like in the very first match, even if it was played already (also with the debug starts)
+    public bool ShowTutorial => DebugKeysEnabled && debugShowTutorial;
 
     //[Header("events")]
     public static event Action OnStateTransition;
@@ -292,7 +294,7 @@ public class GameManager : MonoBehaviour
         if (DebugKeysEnabled && (debugStartInPlacing || debugStartInShop))
         {
             yield return null; // every Start has run (workshop, bot)
-            RatSmart.instance.dialoguesOff = true;
+            if (!ShowTutorial) RatSmart.instance.dialoguesOff = true; // the show tutorial toggle keeps the rat talking
             managerUI.workshop.DebugSkipStartingSequence();
             managerUI.EnableUI(false);
             TransitionGameState(debugStartInPlacing ? GameState.PLACING : GameState.BUYING);
@@ -604,6 +606,13 @@ public class GameManager : MonoBehaviour
         opponent.FinishStatePlayer();
         player.FinishStatePlayer();
 
+        // hearts shown with the "board" title stay until arranging ends
+        if (currentState == GameState.PLACING)
+        {
+            player.playerUI.ReleaseHearts();
+            opponent.playerUI.ReleaseHearts();
+        }
+
         // Deciding which next state should be
         //GameState nextGameState = ((int)currentState + 1 < gameStates.Count) ? (GameState)(currentState + 1) : GameState.PLACING;
         GameState nextGameState = (GameState)(((int)currentState + 1) % Enum.GetNames(typeof(GameState)).Length);
@@ -641,7 +650,7 @@ public class GameManager : MonoBehaviour
         yield return StartCoroutine(loadingFog.ApplyLoadingFog(false));
         if (!toBoard) yield break;
 
-        // ransom note "board" title once the fog is gone (with the hearts, they stay a bit into arranging), then the cards
+        // ransom note "board" title once the fog is gone (with the hearts, they stay until arranging ends), then the cards
         managerUI.boardTitle.SetActive(true);
         player.playerUI.ShowHearts();
         opponent.playerUI.ShowHearts();

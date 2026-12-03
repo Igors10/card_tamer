@@ -26,7 +26,7 @@ public class CardStats
 
     // specials
     public int destroyed; // Beast
-    public int confused; // Joker swapped the attacker
+    public int confused; // Joker scrambled a card's stickers or dodged an attack
     public int phantomWins; // fights its Phantom copy won
     public int dragonShots; // Dragon
     public int banditHides; // Bandit turned cards face down

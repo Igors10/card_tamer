@@ -56,6 +56,7 @@ public class ShopManager : MonoBehaviour
         buttons[3].onClick.AddListener(() => DrawSpecial(player));
         foreach (ShopSticker offer in stickerOffers) offer.Button.onClick.AddListener(() => BuySticker(player, offer));
         stickerRefreshButton.onClick.AddListener(() => RefreshStickers(player));
+        stickerRefreshButton.onClick.AddListener(() => Animations.instance.PopAnim(stickerRefreshButton.gameObject, 0.15f, -0.15f));
     }
 
     private void OnEnable()

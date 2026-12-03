@@ -205,3 +205,11 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
   - LoadingFog: held flag, fixed positions. Board's fog prefab got a message
     text (Waiting for opponent... now shows too).
   - Not tested with two players yet.
+
+2026-12-03  Joker rework
+  - Joker no longer swaps the attacker. Turn end: JokerScrambles asks a
+    Choice (opponent card), its stickers are re-rolled with GameRandom
+    (CardGenerator.PickSyncedBasicSticker) until round end.
+  - Attacking a Joker: FindDodgingJoker rolls GameRandom (only when the
+    target is a Joker), on a dodge one more roll picks the new target.
+  - Not tested with two players yet.

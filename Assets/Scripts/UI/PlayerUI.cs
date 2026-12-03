@@ -73,14 +73,17 @@ public class PlayerUI : MonoBehaviour
 
     /// <summary>
     /// Fits the backdrop to the name and lines the hearts up next to it, once, a frame after the start
-    /// (the name is set in other Starts: nickname, lobby, bot)
+    /// (the name is set in other Starts: nickname, lobby, bot). The opponent's UI starts hidden, so it waits until it's shown
     /// </summary>
     IEnumerator LayoutNameAndHearts()
     {
         yield return null;
 
+        // a text that was never active isn't set up yet and measures 0 wide
+        yield return new WaitUntil(() => playerName.isActiveAndEnabled);
+
         // the backdrop centers on the drawn text (auto-sized and aligned) and is as wide as it plus padding
-        playerName.ForceMeshUpdate(true); // the opponent's UI can still be hidden
+        playerName.ForceMeshUpdate(true);
         Bounds bounds = playerName.textBounds;
         Transform uiRoot = nameBackground.parent;
         Vector3 center = uiRoot.InverseTransformPoint(playerName.rectTransform.TransformPoint(bounds.center));
@@ -132,11 +135,12 @@ public class PlayerUI : MonoBehaviour
     }
 
     /// <summary>
-    /// Fades the hearts in (restarting the fade), they fade out on their own. While the name is hovered they just stay shown
+    /// Fades the hearts in (restarting the fade), they stay until ReleaseHearts (end of arranging). While the name is hovered they just stay shown
     /// </summary>
     public void ShowHearts()
     {
         if (HeartsAlwaysShown) return;
+        heartsHeld = true;
         healthbar.SetActive(false);
         healthbar.SetActive(true);
         if (nameHovered) healthbarFade.ShowInstantly();
@@ -181,7 +185,7 @@ public class PlayerUI : MonoBehaviour
     }
 
     /// <summary>
-    /// The held hearts fade out (at the workshop)
+    /// The held hearts fade out (at the workshop and when arranging ends)
     /// </summary>
     public void ReleaseHearts()
     {

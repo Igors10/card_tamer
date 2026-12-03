@@ -31,6 +31,8 @@ public class SettingsMenu : MonoBehaviour
         SetupResolutionDropdown();
         fullscreenCheckbox.IsOn = Screen.fullScreenMode != FullScreenMode.Windowed;
         fullscreenCheckbox.onValueChanged.AddListener(SetFullscreen);
+        muteSoundCheckbox.IsOn = AudioManager.instance.SoundMuted;
+        muteMusicCheckbox.IsOn = AudioManager.instance.MusicMuted;
         muteSoundCheckbox.onValueChanged.AddListener(MuteSound);
         muteMusicCheckbox.onValueChanged.AddListener(MuteMusic);
     }
@@ -106,6 +108,12 @@ public class SettingsMenu : MonoBehaviour
         {
             MatchNetwork.QuitMatch();
             Application.Quit();
+        }
+        // the lobby leaves through its own leave button (closes the connection properly)
+        else if (LobbyManager.instance != null)
+        {
+            settingsWindow.SetActive(false);
+            LobbyManager.instance.LeaveButton();
         }
         else
         {

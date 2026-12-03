@@ -60,6 +60,9 @@ public class BattleManager : MonoBehaviour // info@entrypoint.lv
         // phantoms disappear before damage is counted
         FightManager.instance.RemoveAllPhantoms();
 
+        // cards a Joker scrambled get their own stickers back
+        FightManager.instance.RestoreScrambledStickers();
+
         // the player with no cards left loses one heart (however many cards the winner has left)
         Player player = GameManager.instance.player;
         Player opponent = GameManager.instance.opponent;

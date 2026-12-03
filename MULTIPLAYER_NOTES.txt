@@ -171,7 +171,7 @@ GameRandom (Assets/Scripts/Core/GameRandom.cs) wraps System.Random.
 
 Uses it: D6 final roll, random lane (Field), random discard
 (DiscardManager.AutoDiscard), random sticker power (PowerUpEffect), Joker
-swap chance, Scout reveals, PlayerUI.AddRandomFoodToken, tie-breaks in
+dodge chance and scrambled stickers (CardGenerator.PickSyncedBasicSticker), Scout reveals, PlayerUI.AddRandomFoodToken, tie-breaks in
 KnockOutHighestEachSide, KnockOutLowestEnemy, SetLowestAllyPower,
 SwapHighestLowestPower, PushOpposingEnemy.
 
@@ -400,23 +400,26 @@ Attack (CommandType.Attack: index = attacker in the sender's cardsOnField,
   AttackCancel through while RemoteAttackPending.
   Everything inside a fight runs the same on both games: base power d6
   (see Dice), sticker power is fixed, random parts use GameRandom: random
-  +2-5 power (PowerUpEffect maxAmount), Joker swap chance (FindSwappingJoker,
-  rolled per Joker in field order, stops at the first swap), Phantom spot.
+  +2-5 power (PowerUpEffect maxAmount), Joker dodge chance (FindDodgingJoker,
+  only rolled when the target is a Joker, then the new target), Phantom spot.
   End of every turn: the turn player's Scouts reveal a random face down
   card (ScoutReveals, field order), then their Locks lock a chosen
-  opponent card (LockCards, see Choice).
+  opponent card (LockCards, see Choice), then their Jokers scramble a
+  chosen opponent card (JokerScrambles, see Choice): every non-special
+  sticker is rolled again with GameRandom, originals come back at round end
+  (RestoreScrambledStickers in BattleManager.EndBattleSequence).
 
 Choice (CommandType.Choice: index = option, -1 = skipped)
   FightManager.ChooseCard asks a player to pick a card: Phantom (which copy
   is the phantom), Seer guess (options built from seenCards in field order),
-  Sneaky / Bandit hide and swap, Lock (turn end, see below). Both games
+  Sneaky / Bandit hide and swap, Lock and Joker scramble (turn end, see below). Both games
   ask the same question with the
   same options list. The chooser's click (or right click skip) goes through
   PickChoice -> SendChoice, both games answer with AnswerChoice when it
   comes back. The other game shows "<name> is choosing...".
-  Lock: runs at the end of FightManager.Fight (LockCards, after the
-  Scouts), before Player.EndTurn, so the next turn only starts once the
-  Lock choices are done. Locked cards can't attack (Player.CanAttackWith).
+  Lock / Joker: run at the end of FightManager.Fight (LockCards, then
+  JokerScrambles, after the Scouts), before Player.EndTurn, so the next turn
+  only starts once these choices are done. Locked cards can't attack (Player.CanAttackWith).
 
 Old commands (PlayCard, ChooseTarget) belong to the old lane rules and
   aren't sent anymore.

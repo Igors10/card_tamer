@@ -104,6 +104,9 @@ public class FightManager : MonoBehaviour
     [SerializeField] float cutHitStop = 0.08f;
     [SerializeField] float afterCutPause = 0.6f;
 
+    [Header("Dragon")]
+    [SerializeField] FireballShot fireballPrefab; // shot at the card the Dragon knocks out
+
     // current fight
     [HideInInspector] public Unit attacker;
     [HideInInspector] public Unit defender;
@@ -688,6 +691,18 @@ public class FightManager : MonoBehaviour
             target = guard;
         }
 
+        // Joker: the attack on it can move to another card of its owner (it flips face up, so you see why)
+        Card dodgedJoker = FindDodgingJoker(target);
+        if (dodgedJoker != null)
+        {
+            List<Card> otherTargets = target.player.cardsOnField.FindAll(card => card != dodgedJoker);
+            yield return Reveal(dodgedJoker);
+            Animations.instance.PopAnim(dodgedJoker.gameObject, 0.3f, 0.25f);
+            yield return StickerMessage<RetargetAttackEffect>(dodgedJoker, dodgedJoker.cardName + " dodges the attack!");
+            dodgedJoker.stats.confused++;
+            target = otherTargets[GameRandom.Range(0, otherTargets.Count)];
+        }
+
         // Joker swaps the attacker for another random card of the attacking player (the old one goes back to its spot)
         List<Card> otherAttackers = attackingCard.player.cardsOnField.FindAll(card => card != attackingCard);
         Card joker = (otherAttackers.Count > 0) ? FindSwappingJoker(target) : null;
@@ -811,6 +826,7 @@ public class FightManager : MonoBehaviour
         {
             yield return ScoutReveals(attackingCard.player);
             yield return LockCards(attackingCard.player);
+            yield return JokerScrambles(attackingCard.player);
             fighting = false;
             attackingCard.player.EndTurn();
         }
@@ -959,6 +975,96 @@ public class FightManager : MonoBehaviour
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Target if it's a Joker whose dodge chance worked (and its owner has another card to take the hit), or null.
+    /// GameRandom, so online both games roll the same
+    /// </summary>
+    Card FindDodgingJoker(Card target)
+    {
+        if (target.player.cardsOnField.Count < 2) return null;
+
+        foreach ((Ability strip, RetargetAttackEffect effect) in target.GetEffects<RetargetAttackEffect>())
+        {
+            if (GameRandom.Range(0, 100) < effect.chancePercent) return target;
+        }
+        return null;
+    }
+
+    readonly Dictionary<CreatureObj, (Card card, List<Sticker> stickers)> scrambledStickers = new Dictionary<CreatureObj, (Card, List<Sticker>)>(); // original stickers of cards a Joker scrambled
+
+    /// <summary>
+    /// End of a turn: every Joker of the player whose turn it was picks an opponent card, its stickers become random ones until the end of the round
+    /// </summary>
+    IEnumerator JokerScrambles(Player turnPlayer)
+    {
+        Player opponent = GameManager.instance.GetOpponentOfPlayer(turnPlayer);
+        yield return RatBuddy.instance.WaitUntilQuiet();
+        foreach (Card joker in new List<Card>(turnPlayer.cardsOnField))
+        {
+            foreach ((Ability strip, ScrambleStickersEffect effect) in joker.GetEffects<ScrambleStickersEffect>())
+            {
+                if (opponent.cardsOnField.Count == 0) continue;
+
+                EffectNotifier notifier = GameManager.instance.managerUI.effectNotifier;
+                yield return notifier.Show(strip, "Scrambling stickers");
+                // a face down joker doesn't pop, that would show the opponent which card it is
+                if (!joker.HiddenFromLocalPlayer) Animations.instance.PopAnim(joker.gameObject, 0.3f, 0.25f);
+                yield return ChooseCard(turnPlayer, new List<Card>(opponent.cardsOnField), "Click an opponent card to scramble its stickers", false);
+                if (chosenCard != null)
+                {
+                    Card scrambled = chosenCard;
+                    joker.stats.confused++;
+                    ScrambleStickers(scrambled);
+                    scrambled.targeted = true;
+                    Animations.instance.PopAnim(scrambled.gameObject, 0.3f, 0.3f);
+                    AudioManager.instance.PlaySFX("RerollSFX");
+                    yield return ShowMessage(ScrambleMessage(turnPlayer, scrambled));
+                    scrambled.targeted = false;
+                }
+                notifier.Hide();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every non-special sticker of the card becomes a random basic one (GameRandom, same on both games online). The originals come back at the end of the round
+    /// </summary>
+    void ScrambleStickers(Card card)
+    {
+        CreatureObj data = card.cardData;
+        if (!scrambledStickers.ContainsKey(data)) scrambledStickers[data] = (card, new List<Sticker>(data.stickers));
+
+        // special stickers stay, they're what makes the card special
+        for (int i = 0; i < data.stickers.Count; i++)
+        {
+            if (!data.stickers[i].ability.isSpecial) data.stickers[i] = GameManager.instance.cardGenerator.PickSyncedBasicSticker();
+        }
+        card.Refresh();
+        if (card.twin != null) card.twin.Refresh(); // a Phantom pair shares its stickers
+    }
+
+    /// <summary>
+    /// End of the round: cards a Joker scrambled get their own stickers back
+    /// </summary>
+    public void RestoreScrambledStickers()
+    {
+        foreach (KeyValuePair<CreatureObj, (Card card, List<Sticker> stickers)> entry in scrambledStickers)
+        {
+            entry.Key.stickers = entry.Value.stickers;
+            if (entry.Value.card != null) entry.Value.card.Refresh();
+        }
+        scrambledStickers.Clear();
+    }
+
+    /// <summary>
+    /// "You scramble their Rat's stickers!" / "Bob scrambles your Rat's stickers!" (an unknown card stays "a hidden card")
+    /// </summary>
+    string ScrambleMessage(Player scrambler, Card target)
+    {
+        if (scrambler == GameManager.instance.player) return "You scramble " + (target.HiddenFromLocalPlayer ? "a hidden card's" : "their " + target.cardName + "'s") + " stickers!";
+        return scrambler.playerName + " scrambles your " + target.cardName + "'s stickers!";
     }
 
     /// <summary>
@@ -1290,6 +1396,7 @@ public class FightManager : MonoBehaviour
             yield return StickerMessage<KnockOutSamePositionEffect>(dragon, dragon.cardName + " breathes fire on " + target.cardName + "!");
             if (!target.player.cardsOnField.Contains(target)) continue;
             dragon.stats.dragonShots++;
+            yield return FireballShot.Shoot(fireballPrefab, dragon.transform.position, target.transform.position, dragon.GetComponentInParent<Canvas>().rootCanvas.transform);
             yield return KnockOutCard(target);
         }
 

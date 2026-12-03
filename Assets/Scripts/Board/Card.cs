@@ -772,6 +772,11 @@ public class Card : MonoBehaviour
         {
             if (GameManager.instance.executeManager.currentCard == this || isDragged) return;
 
+            // while another card is dragged the cursor runs ahead of it over other cards, they stay put so they don't pop above it
+            // (a card hovered before the drag still gets its exit)
+            Card draggedCard = GameManager.instance.handManager.activeCard;
+            if (draggedCard != null && draggedCard != this && (mouseOver || !hovered)) return;
+
             // Putting the card in "reading mode" when hovering over it in hand (scale, raise and rotation get eased in Update)
             hovered = mouseOver;
             // Rendering over other cards

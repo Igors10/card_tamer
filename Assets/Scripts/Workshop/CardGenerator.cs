@@ -85,6 +85,15 @@ public class CardGenerator : MonoBehaviour
     }
 
     /// <summary>
+    /// Random basic sticker rolled with GameRandom, for battle effects (online both games pick the same one)
+    /// </summary>
+    public Sticker PickSyncedBasicSticker()
+    {
+        List<AbilityObj> list = basicAbilityList.abilityList;
+        return new Sticker(list[GameRandom.Range(0, list.Count)], GameRandom.Range(0, 2) == 1);
+    }
+
+    /// <summary>
     /// Finds an ability by its asset name (online, cards are sent with the ability's name)
     /// </summary>
     public AbilityObj GetAbilityByName(string abilityName)

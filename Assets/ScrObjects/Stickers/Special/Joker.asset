@@ -13,21 +13,29 @@ MonoBehaviour:
   m_Name: Joker
   m_EditorClassIdentifier: Assembly-CSharp::AbilityObj
   power: 4
-  abilityDescription: 33% opponent chooses a random card to attack
+  abilityDescription: Scrambles a card's stickers at turn end. 50% to dodge attacks
   isSpecial: 1
   stickerColor: {r: 0.41568628, g: 0.83137256, b: 0.5411765, a: 1}
   hasSide: 0
   icon: {fileID: 21300000, guid: e23fc234390b4654c804fd867dfbae07, type: 3}
   effects:
-  - rid: 8466844466926059616
+  - rid: 7855430114388213847
+  - rid: 7855430114388213848
   references:
     version: 2
     RefIds:
-    - rid: 8466844466926059616
-      type: {class: SwapAttackerEffect, ns: , asm: Assembly-CSharp}
+    - rid: 7855430114388213847
+      type: {class: ScrambleStickersEffect, ns: , asm: Assembly-CSharp}
       data:
         trigger: 9
         customText: 
         showPresentation: 1
         oncePerRound: 0
-        chancePercent: 33
+    - rid: 7855430114388213848
+      type: {class: RetargetAttackEffect, ns: , asm: Assembly-CSharp}
+      data:
+        trigger: 9
+        customText: 
+        showPresentation: 1
+        oncePerRound: 0
+        chancePercent: 50
