@@ -38,6 +38,19 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     [HideInInspector] public bool developersMode = false;
 
+    [Header("paper shape")] // optional (the note canvas has none). Random colored shape under the drawing, the eraser and clear don't touch it
+    [SerializeField] RawImage shapeImage; // same size as the canvas, behind it
+    [SerializeField] Sprite[] shapeSprites; // texture has to be readable
+    [SerializeField] float shapeFill = 0.55f; // longer side of the shape, part of the canvas
+    [SerializeField] int shapeTextureSize = 512; // sharper than the drawing (it's stretched over the same area)
+    Texture2D shapeTexture;
+    bool shapeShown;
+
+    /// <summary>
+    /// The paper shape is on the canvas (it becomes the third sprite layer)
+    /// </summary>
+    public bool HasShape => shapeImage != null && shapeShown && shapeTexture != null;
+
     [Header("brush cursor")]
     [SerializeField] Color eraserOutlineColor = Color.black;
     [SerializeField] float eraserOutlineWidth = 1.5f; // in screen pixels
@@ -67,6 +80,84 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
         // setting the colors
         SetCanvasColors(GameManager.instance.player.playerColor, GameManager.instance.managerUI.workshop.chosenSecondColor);
+    }
+
+    // === Paper shape ===
+    /// <summary>
+    /// Random paper shape in a random color, made for each empty card option (the picked one goes on the canvas with SetShape)
+    /// </summary>
+    public Texture2D MakeRandomShape()
+    {
+        // not the pencil color, the pencil would be invisible on it
+        Color pencilColor = GameManager.instance.player.playerColor;
+        Color color = Colors.instance.GetRandomColor();
+        for (int tries = 0; tries < 20 && IsColorMatch(color, pencilColor); tries++) color = Colors.instance.GetRandomColor();
+
+        Sprite shape = shapeSprites[Random.Range(0, shapeSprites.Length)];
+        return MakeShapeTexture(shape.texture, shape.textureRect, color, shapeFill);
+    }
+
+    /// <summary>
+    /// Puts the shape under the drawing (null = no shape)
+    /// </summary>
+    public void SetShape(Texture2D shape)
+    {
+        if (shapeImage != null) SetShapeTexture(shape);
+    }
+
+    /// <summary>
+    /// Shape layer texture: the source area scaled to fit and centered, tinted with the color.
+    /// Gallery shape layers are already canvas sized (fill 1, white tint)
+    /// </summary>
+    Texture2D MakeShapeTexture(Texture2D source, Rect sourceRect, Color tint, float fill)
+    {
+        int size = shapeTextureSize;
+        float scale = fill * size / Mathf.Max(sourceRect.width, sourceRect.height);
+        float offsetX = (size - sourceRect.width * scale) / 2f;
+        float offsetY = (size - sourceRect.height * scale) / 2f;
+
+        Color[] pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float sourceX = (x + 0.5f - offsetX) / scale;
+                float sourceY = (y + 0.5f - offsetY) / scale;
+                if (sourceX < 0 || sourceY < 0 || sourceX >= sourceRect.width || sourceY >= sourceRect.height) { pixels[y * size + x] = Color.clear; continue; }
+
+                pixels[y * size + x] = tint * source.GetPixelBilinear((sourceRect.x + sourceX) / source.width, (sourceRect.y + sourceY) / source.height);
+            }
+        }
+
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        texture.SetPixels(pixels);
+        texture.Apply();
+        return texture;
+    }
+
+    void SetShapeTexture(Texture2D texture)
+    {
+        // a new texture every time, the old one can already be a card's sprite
+        shapeTexture = texture;
+        shapeImage.texture = shapeTexture;
+        ShowShape(texture != null);
+    }
+
+    void ShowShape(bool show)
+    {
+        shapeShown = show;
+        shapeImage.enabled = show;
+    }
+
+    /// <summary>
+    /// Shape button: removes the shape, or brings it back
+    /// </summary>
+    public void ToggleShape()
+    {
+        if (shapeImage == null || shapeTexture == null) return;
+
+        AudioManager.instance.PlaySFX("PaperSFX");
+        ShowShape(!shapeShown);
     }
 
     public void SelectBrush(string brushSize)
@@ -310,6 +401,13 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
         drawingTexture.SetPixels(pixels);
         drawingTexture.Apply();
+
+        // the drawing's own shape, or none
+        if (shapeImage != null)
+        {
+            Sprite shape = (layers != null && layers.Length > 2) ? layers[2] : null;
+            SetShapeTexture(shape != null ? MakeShapeTexture(shape.texture, shape.textureRect, Color.white, 1f) : null);
+        }
     }
 
     float GetLayerAlpha(Sprite[] layers, int layer, int x, int y)
@@ -414,11 +512,8 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     }
 
     /// <summary>
-    /// Returns two sprites for each color
+    /// Returns a white texture for each color (pencil, marker) and the colored paper shape if there is one
     /// </summary>
-    /// <param name="primaryColor"></param>
-    /// <param name="secondaryColor"></param>
-    /// <returns></returns>
     public Texture2D[] GetTextures()
     {
         if (IsCanvasEmpty()) return null;
@@ -465,6 +560,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         secondaryTex.SetPixels(secondaryPixels);
         secondaryTex.Apply(); // [cite: 39]
 
+        if (HasShape) return new Texture2D[] { primaryTex, secondaryTex, shapeTexture };
         return new Texture2D[] { primaryTex, secondaryTex };
     }
 

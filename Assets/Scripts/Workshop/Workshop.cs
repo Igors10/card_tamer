@@ -480,18 +480,19 @@ public class Workshop : MonoBehaviour
     /// </summary>
     Sprite[] GetCanvasSprites()
     {
-        Sprite[] sprites = new Sprite[2];
-        if (drawingCanvas.IsCanvasEmpty()) return sprites;
+        if (drawingCanvas.IsCanvasEmpty()) return new Sprite[2];
 
         Texture2D[] canvasTextures = drawingCanvas.GetTextures();
+        Sprite[] sprites = new Sprite[canvasTextures.Length];
         for (int i = 0; i < sprites.Length; i++)
         {
-            if (canvasTextures[i] != null) sprites[i] = Sprite.Create(canvasTextures[i], new Rect(0, 0, drawingCanvas.textureSize, drawingCanvas.textureSize), new Vector2(0.5f, 0.5f));
+            // the shape layer is bigger than the drawing layers
+            if (canvasTextures[i] != null) sprites[i] = Sprite.Create(canvasTextures[i], new Rect(0, 0, canvasTextures[i].width, canvasTextures[i].height), new Vector2(0.5f, 0.5f));
         }
         return sprites;
     }
 
-    public void PickAbilityOption(Sticker pickedAbility)
+    public void PickAbilityOption(Sticker pickedAbility, Texture2D shape)
     {
         // save the ability
         chosenAbility = pickedAbility;
@@ -502,6 +503,9 @@ public class Workshop : MonoBehaviour
         // switching to drawing UI
         abilitySelectUI.SetActive(false);
         EnableDrawingCanvas();
+
+        // the canvas starts with the picked card's paper shape
+        drawingCanvas.SetShape(shape);
     }
 
     void PresentNewCard(CreatureObj newCardData)
@@ -685,28 +689,26 @@ public class Workshop : MonoBehaviour
         Directory.CreateDirectory(spriteFolderPath);
         Directory.CreateDirectory(presetFolderPath);
 
-        string primaryPath = $"{spriteFolderPath}{cardName}_1.png";
-        string secondaryPath = $"{spriteFolderPath}{cardName}_2.png";
+        // pencil, marker and the paper shape if there is one
+        string[] layerPaths = new string[cardTextureArray.Length];
+        for (int i = 0; i < layerPaths.Length; i++) layerPaths[i] = $"{spriteFolderPath}{cardName}_{i + 1}.png";
         string presetFilePath = $"{presetFolderPath}{cardName}.asset";
 
-        // 2. Encode and save BOTH textures as PNG files 
-        File.WriteAllBytes(primaryPath, cardTextureArray[0].EncodeToPNG()); 
-        File.WriteAllBytes(secondaryPath, cardTextureArray[1].EncodeToPNG()); 
+        // 2. Encode and save the layer textures as PNG files
+        for (int i = 0; i < layerPaths.Length; i++) File.WriteAllBytes(layerPaths[i], cardTextureArray[i].EncodeToPNG());
 
         // 3. Force Unity to recognize the new PNG files
-        AssetDatabase.Refresh(); 
+        AssetDatabase.Refresh();
 
-        // 4. Set import settings for both primary and secondary PNGs
-        ConfigureSpriteImporter(primaryPath);
-        ConfigureSpriteImporter(secondaryPath);
+        // 4. Set import settings for the layer PNGs
+        for (int i = 0; i < layerPaths.Length; i++) ConfigureSpriteImporter(layerPaths[i], i == 2); // paper shape is smooth, the drawing is pixelated
 
         // Refresh database again to ensure Sprite sub-assets are generated
         AssetDatabase.Refresh();
 
         // 5. Load the newly imported Sprite assets
-        Sprite[] presetSpritesArray = new Sprite[2];
-        presetSpritesArray[0] = AssetDatabase.LoadAssetAtPath<Sprite>(primaryPath);
-        presetSpritesArray[1] = AssetDatabase.LoadAssetAtPath<Sprite>(secondaryPath);
+        Sprite[] presetSpritesArray = new Sprite[layerPaths.Length];
+        for (int i = 0; i < layerPaths.Length; i++) presetSpritesArray[i] = AssetDatabase.LoadAssetAtPath<Sprite>(layerPaths[i]);
 
         // 6. Create a new instance of your ScriptableObject 
         UnitPreset newCardAsset = ScriptableObject.CreateInstance<UnitPreset>();
@@ -735,7 +737,7 @@ public class Workshop : MonoBehaviour
     }
 
     // Helper method to keep importer logic clean
-    private void ConfigureSpriteImporter(string filePath)
+    private void ConfigureSpriteImporter(string filePath, bool smooth = false)
     {
 #if UNITY_EDITOR
         TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(filePath);
@@ -743,7 +745,7 @@ public class Workshop : MonoBehaviour
         {
             importer.textureType = TextureImporterType.Sprite; // [cite: 232]
             importer.spriteImportMode = SpriteImportMode.Single;
-            importer.filterMode = FilterMode.Point;
+            importer.filterMode = smooth ? FilterMode.Bilinear : FilterMode.Point;
             importer.isReadable = true; // needed to load the drawing back onto the canvas
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.SaveAndReimport();

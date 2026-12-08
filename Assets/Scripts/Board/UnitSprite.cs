@@ -4,26 +4,28 @@ using UnityEngine.UI;
 public class UnitSprite : MonoBehaviour
 {
     [Header("refs")]
-    [SerializeField] Image[] spriteArray;
+    [SerializeField] Image[] spriteArray; // pencil, marker, paper shape (has its own color)
     [SerializeField] Image[] materialSpriteArray;
- 
+
     /// <summary>
-    /// Updates the visuals of combined sprite
+    /// Updates the visuals of combined sprite (presets without a shape have only two layers)
     /// </summary>
     /// <param name="sprites"></param>
     /// <param name="primaryColor"></param>
     /// <param name="secondaryColor"></param>
     public void RefreshSprite(Sprite[] sprites, Color primaryColor, Color secondaryColor)
     {
-        for (int i = 0; i < sprites.Length; i++)
+        for (int i = 0; i < spriteArray.Length; i++)
         {
-            // disabling the image component if there's no sprite for current layer
-            spriteArray[i].enabled = sprites[i] != null;
-            materialSpriteArray[i].enabled = sprites[i] != null; 
+            Sprite sprite = (i < sprites.Length) ? sprites[i] : null;
 
-            spriteArray[i].sprite = sprites[i];
-            materialSpriteArray[i].sprite = sprites[i];
-            spriteArray[i].color = (i == 0) ? primaryColor : secondaryColor;
+            // disabling the image component if there's no sprite for current layer
+            spriteArray[i].enabled = sprite != null;
+            materialSpriteArray[i].enabled = sprite != null;
+
+            spriteArray[i].sprite = sprite;
+            materialSpriteArray[i].sprite = sprite;
+            spriteArray[i].color = (i == 0) ? primaryColor : (i == 1) ? secondaryColor : Color.white;
         }
     }
 

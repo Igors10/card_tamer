@@ -218,3 +218,8 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
   - Hand drawn notes between players: MatchNetwork.SendNote / NoteServer /
     NoteRpc (PNG bytes), outside the command system. NotesUI shows them.
   - Not tested with two players yet.
+
+2026-12-08  Paper shapes
+  - CreateCard sends the drawing's paper shape as a third PNG layer
+    (MatchCommand.layer3, null = no shape).
+  - Not tested with two players yet.

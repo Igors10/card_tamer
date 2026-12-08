@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 041a10f06e0bf694493b7678f0bfdc8e, type: 3}
+  m_Name: tfytryrtye
+  m_EditorClassIdentifier: Assembly-CSharp::UnitPreset
+  sprite:
+  - {fileID: 21300000, guid: 3586982122ae2cf42a6ef72d4057bb4b, type: 3}
+  - {fileID: 21300000, guid: e0dd6e3bbafb37446b94b62a52a78e57, type: 3}
+  - {fileID: 21300000, guid: b670f62cadb97344e8703ed73bf44336, type: 3}
+  unitName: tfytryrtye

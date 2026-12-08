@@ -59,7 +59,7 @@ public static class Gallery
                 SavedDrawing data = JsonUtility.FromJson<SavedDrawing>(File.ReadAllText(jsonPath));
                 string basePath = jsonPath.Substring(0, jsonPath.Length - ".json".Length);
 
-                Texture2D[] layers = new Texture2D[2];
+                Texture2D[] layers = new Texture2D[3]; // pencil, marker, paper shape (older drawings have no shape)
                 for (int i = 0; i < layers.Length; i++)
                 {
                     string layerPath = $"{basePath}_{i + 1}.png";
@@ -143,10 +143,11 @@ public static class Gallery
     {
         UnitPreset preset = ScriptableObject.CreateInstance<UnitPreset>();
         preset.unitName = unitName;
-        for (int i = 0; i < layers.Length && i < preset.sprite.Length; i++)
+        preset.sprite = new Sprite[layers.Length];
+        for (int i = 0; i < layers.Length; i++)
         {
             if (layers[i] == null) continue;
-            layers[i].filterMode = FilterMode.Point;
+            layers[i].filterMode = (i == 2) ? FilterMode.Bilinear : FilterMode.Point; // paper shape is smooth, the drawing is pixelated
             preset.sprite[i] = Sprite.Create(layers[i], new Rect(0, 0, layers[i].width, layers[i].height), new Vector2(0.5f, 0.5f));
         }
         return preset;

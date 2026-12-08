@@ -1624,6 +1624,7 @@ MonoBehaviour:
   stayTime: 0
   fadeOutTime: 0
   allowSkipToFadeOut: 0
+  stayUntilFadeOut: 0
 --- !u!1 &6403257554642911582
 GameObject:
   m_ObjectHideFlags: 0
@@ -2099,6 +2100,7 @@ MonoBehaviour:
   stayTime: 0
   fadeOutTime: 0
   allowSkipToFadeOut: 0
+  stayUntilFadeOut: 0
 --- !u!1 &7962674609946288711
 GameObject:
   m_ObjectHideFlags: 0
@@ -2455,6 +2457,14 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 5
       objectReference: {fileID: 0}
+    - target: {fileID: 3220274790991736406, guid: db0ba6f92950ba6468981f79d37dbf26, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 3220274790991736406, guid: db0ba6f92950ba6468981f79d37dbf26, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 5
+      objectReference: {fileID: 0}
     - target: {fileID: 3224983703710764941, guid: db0ba6f92950ba6468981f79d37dbf26, type: 3}
       propertyPath: m_SizeDelta.x
       value: 5
@@ -2470,6 +2480,14 @@ PrefabInstance:
     - target: {fileID: 3224983703710764941, guid: db0ba6f92950ba6468981f79d37dbf26, type: 3}
       propertyPath: m_AnchoredPosition.y
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4516947370762883058, guid: db0ba6f92950ba6468981f79d37dbf26, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 4516947370762883058, guid: db0ba6f92950ba6468981f79d37dbf26, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 5704319345737988835, guid: db0ba6f92950ba6468981f79d37dbf26, type: 3}
       propertyPath: m_SizeDelta.x

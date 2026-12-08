@@ -352,7 +352,7 @@ MatchCommand (struct, FishNet sends it as is)
   seat     who made it (set by the server, not trusted from the client).
   stateNr  GameManager.stateNr when it was made (+1 on every state change).
   type     CommandType enum. Add new commands here.
-  index, lane, order, cardName, abilityName, onRight, color, layer1, layer2
+  index, lane, order, cardName, abilityName, onRight, color, layer1, layer2, layer3
            values, which ones are used depends on the type (see the struct).
            Unused ones stay empty and cost almost nothing.
 
@@ -558,7 +558,8 @@ Workshop results (PickColor, CreateCard, DiscardFromHand, AddSticker)
       ability  base sticker by asset name -> CardGenerator.GetAbilityByName,
                plus its side (onRight)
       art      drawing: both layers as PNG bytes (256x256, a few KB;
-               FishNet splits big reliable messages itself)
+               FishNet splits big reliable messages itself), plus the
+               colored paper shape (layer3, null if the player removed it)
                empty canvas: index of the preset in
                CardDatabase.GetAllPresets() (sets in order, basic then special)
       color    second color as it is.

@@ -44,6 +44,7 @@ public struct MatchCommand
     public Color color;         // PickColor: player color. CreateCard: second color
     public byte[] layer1;       // CreateCard: drawing layers as PNG
     public byte[] layer2;
+    public byte[] layer3;       // CreateCard: paper shape, null = none
 }
 
 /// <summary>
@@ -251,6 +252,7 @@ public class MatchNetwork : NetworkBehaviour
         {
             command.layer1 = layers[0].EncodeToPNG();
             command.layer2 = layers[1].EncodeToPNG();
+            if (layers.Length > 2) command.layer3 = layers[2].EncodeToPNG();
         }
 
         SendCommand(command);
@@ -509,7 +511,7 @@ public class MatchNetwork : NetworkBehaviour
 
         Sprite[] sprites = (command.index >= 0)
             ? gm.cardDatabase.GetAllPresets()[command.index].sprite
-            : new Sprite[] { PngToSprite(command.layer1), PngToSprite(command.layer2) };
+            : new Sprite[] { PngToSprite(command.layer1), PngToSprite(command.layer2), PngToSprite(command.layer3) };
 
         CreatureObj cardData = gm.cardGenerator.ConstructNewCard(command.cardName, sprites, new Sticker(ability, command.onRight), command.color);
         gm.cardGenerator.CreateCard(cardData, p);

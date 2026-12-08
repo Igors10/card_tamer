@@ -8,20 +8,24 @@ public class WorkshopOption : MonoBehaviour, IPointerClickHandler
 {
     public Card card; // its own input is off, clicks land here
     Sticker sticker;
+    Texture2D shape; // random paper shape, the canvas starts with it if this card is picked
     [HideInInspector] public Workshop workshop;
 
     /// <summary>
-    /// Shows an empty card (no drawing, no name) with the sticker
+    /// Shows an empty card (no drawing, no name) with the sticker and a random paper shape
     /// </summary>
     public void Show(Sticker newSticker, Player player, Color secondColor)
     {
         sticker = newSticker;
-        CreatureObj emptyCard = GameManager.instance.cardGenerator.ConstructNewCard("", new Sprite[2], newSticker, secondColor);
+        shape = workshop.drawingCanvas.MakeRandomShape();
+        Sprite shapeSprite = Sprite.Create(shape, new Rect(0, 0, shape.width, shape.height), new Vector2(0.5f, 0.5f));
+
+        CreatureObj emptyCard = GameManager.instance.cardGenerator.ConstructNewCard("", new Sprite[] { null, null, shapeSprite }, newSticker, secondColor);
         card.AssignCardData(emptyCard, player);
     }
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        workshop.PickAbilityOption(sticker);
+        workshop.PickAbilityOption(sticker, shape);
     }
 }
