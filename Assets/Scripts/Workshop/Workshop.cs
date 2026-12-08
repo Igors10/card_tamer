@@ -20,6 +20,7 @@ public class Workshop : MonoBehaviour
     [SerializeField] GameObject abilitySelectUI;
     [SerializeField] GameObject canvasUI;
     [SerializeField] WorkshopOption[] abilityOption = new WorkshopOption[2];
+    public WorkshopDraft draft; // starting cards are picked in turns, then drawn
     [SerializeField] TMP_InputField nameInput;
     [HideInInspector] public Sticker chosenAbility; // base sticker of the new card
     Sticker chosenSticker; // sticker bought in the shop, waiting for a card
@@ -35,12 +36,18 @@ public class Workshop : MonoBehaviour
     [SerializeField] Ability stickerReminder; // chosen sticker shown below the drawing canvas
     [SerializeField] string nextButtonText = "Next";
     [SerializeField] string createButtonText = "Create card";
+    [SerializeField] string doneDrawingText = "Done";
     bool namingStep;
 
     /// <summary>
     /// Drawing and naming a new card (the hand is hidden meanwhile)
     /// </summary>
     public bool MakingCard => canvasUI.activeInHierarchy;
+
+    /// <summary>
+    /// Hand is hidden: making a card, or the starting cards are being drawn (until arranging)
+    /// </summary>
+    public bool HandHidden => MakingCard || draft.HidesHand;
 
     [Header("refs")]
     Player player;
@@ -239,11 +246,34 @@ public class Workshop : MonoBehaviour
         colorSelectUI.SetActive(false);
         GameManager.instance.managerUI.EnableWorkshop(true, false);
 
-        // creating starting hand for the opponent
-        if (GameManager.instance.opponent.isAI) GameManager.instance.opponent.AIplayer.CreateAIStartingHand();
-
+        // both players pick empty cards in turns (the bot makes its hand from its picks), then draw on them
         startingSequence = true;
-        AbilityOptions();
+        GameManager.instance.gameStateUI[(int)GameState.BUYING].SetActive(false);
+        GameManager.instance.readyButton.gameObject.SetActive(false);
+        cardCreationUI.SetActive(true);
+        abilitySelectUI.SetActive(false);
+        canvasUI.SetActive(false);
+        startingMinionCounter.gameObject.SetActive(false);
+        draft.StartDraft(this);
+
+        // Rat explaining the abilities
+        if (RatSmart.instance.abilitiesExplained == false && GameData.FirstTimePlaying)
+        {
+            StartCoroutine(RatSmart.instance.PlayDialogue("AbilityExplainDial"));
+            RatSmart.instance.abilitiesExplained = true;
+        }
+    }
+
+    /// <summary>
+    /// Ready pressed: the starting cards drawn in the draft go to the hand (does nothing outside the starting sequence)
+    /// </summary>
+    public void GiveDraftCards()
+    {
+        if (!startingSequence || !draft.HasCardsToGive) return;
+
+        draft.GiveCards();
+        startingSequence = false;
+        cardCreationUI.SetActive(false);
     }
 
     /// <summary>
@@ -451,7 +481,7 @@ public class Workshop : MonoBehaviour
 
         // gallery button starts from the first drawing again, only shown when there's an unused one
         loadedGalleryPreset = null;
-        randomPresetButton.SetActive(GetUnusedGalleryDrawings().Count > 0);
+        randomPresetButton.SetActive(CanvasGalleryOptions().Count > 0);
 
         // Rat explaining the drawing
         if (RatSmart.instance.drawingExplained == false && GameData.FirstTimePlaying)
@@ -469,7 +499,7 @@ public class Workshop : MonoBehaviour
         namingStep = naming;
         foreach (GameObject obj in drawStepObjects) obj.SetActive(!naming);
         foreach (GameObject obj in nameStepObjects) obj.SetActive(naming);
-        createButton.GetComponent<ReadyButton>().buttonText.text = naming ? createButtonText : nextButtonText;
+        createButton.GetComponent<ReadyButton>().buttonText.text = naming ? createButtonText : (startingSequence ? doneDrawingText : nextButtonText);
         workshopHintText.text = naming ? "Name the card" : "Draw the card";
 
         if (naming) drawingCard.AssignCardData(generator.ConstructNewCard("", GetCanvasSprites(), chosenAbility, chosenSecondColor), player);
@@ -492,7 +522,7 @@ public class Workshop : MonoBehaviour
         return sprites;
     }
 
-    public void PickAbilityOption(Sticker pickedAbility, Texture2D shape)
+    public void PickAbilityOption(Sticker pickedAbility)
     {
         // save the ability
         chosenAbility = pickedAbility;
@@ -504,8 +534,8 @@ public class Workshop : MonoBehaviour
         abilitySelectUI.SetActive(false);
         EnableDrawingCanvas();
 
-        // the canvas starts with the picked card's paper shape
-        drawingCanvas.SetShape(shape);
+        // the canvas starts without a paper shape (the shape button adds one)
+        drawingCanvas.SetShape(null);
     }
 
     void PresentNewCard(CreatureObj newCardData)
@@ -531,6 +561,9 @@ public class Workshop : MonoBehaviour
     public void CreateNewCard()
     {
         AudioManager.instance.PlaySFX("ButtonSFX");
+
+        // starting cards: only the drawing is made here, the name is typed on the draft screen
+        if (startingSequence) { FinishDraftDrawing(); return; }
 
         // drawing done: naming next (an empty canvas skips naming, it becomes a random premade card)
         if (!namingStep && !drawingCanvas.IsCanvasEmpty())
@@ -588,44 +621,64 @@ public class Workshop : MonoBehaviour
         // Present new card to player
         PresentNewCard(newCardData);
 
-        // if starting sequence continue until player has 5 cards
-        if (startingSequence)
+        // back to the shop
+        cardCreationUI.SetActive(false);
+        ReturnToShop();
+    }
+
+    /// <summary>
+    /// Drawing-only canvas (starting cards without paper shapes) is done: the art goes to the draft screen card.
+    /// Empty canvas = a random premade card (its name is used if the card isn't named yet)
+    /// </summary>
+    void FinishDraftDrawing()
+    {
+        Texture2D[] layers = drawingCanvas.GetTextures();
+        UnitPreset preset = null;
+        Sprite[] sprites;
+        Color artColor = chosenSecondColor;
+        string suggestedName = "";
+
+        if (drawingCanvas.IsCanvasEmpty())
         {
-            // updating starting minion counter
-            startingMinionCounter.text = "cards " + player.cardsInHand.Count + "/" + GameManager.instance.startingCardAmount;
-
-            // no more options if player has 5 cards
-            if (player.cardsInHand.Count == GameManager.instance.startingCardAmount) { StopStartingSequence(); return; }
-
-            // otherwise continue choosing (drawing) cards
-            AbilityOptions();
+            preset = (chosenAbility.ability.isSpecial) ? GameManager.instance.cardDatabase.GetRandomSpecialPreset() : GameManager.instance.cardDatabase.GetRandomBasicPreset();
+            sprites = preset.sprite;
+            artColor = Colors.instance.GetDarkenColor(player.playerColor); // presets are made with the darker second color in mind
+            suggestedName = preset.unitName;
         }
         else
         {
-            // go back to shop if it is not a starting sequence
-            cardCreationUI.SetActive(false);
-            ReturnToShop();
+            sprites = GetCanvasSprites();
+            if (loadedGalleryPreset != null) { usedGalleryPresets.Add(loadedGalleryPreset); suggestedName = loadedGalleryPreset.unitName; }
         }
+
+        canvasUI.SetActive(false);
+        // new drawings are saved to the gallery on Ready, once they have a name
+        draft.ArtDrawn(sprites, artColor, preset, layers, suggestedName, preset == null && loadedGalleryPreset == null);
     }
 
     /// <summary>
     /// Saves the current drawing to the gallery (called by CreateNewCard when "save to gallery" is checked, canvas and name are already checked)
     /// </summary>
-    void SaveCanvasToGallery()
+    void SaveCanvasToGallery() => SaveToGallery(nameInput.text, drawingCanvas.GetTextures());
+
+    /// <summary>
+    /// Saves a named drawing to the gallery. Editor saves into the project gallery, builds into the player's save folder
+    /// </summary>
+    public void SaveToGallery(string cardName, Texture2D[] layers)
     {
 #if UNITY_EDITOR
-        UnitPreset savedPreset = SaveCardToProject(Gallery.GetFreeFileName(nameInput.text, Gallery.projectFolderPath, ".asset"), drawingCanvas.GetTextures(), Gallery.projectTextureFolderPath, Gallery.projectFolderPath, false);
+        UnitPreset savedPreset = SaveCardToProject(Gallery.GetFreeFileName(cardName, Gallery.projectFolderPath, ".asset"), layers, Gallery.projectTextureFolderPath, Gallery.projectFolderPath, false);
         if (savedPreset != null)
         {
             // file name can have a number added, the preset keeps the typed name
-            savedPreset.unitName = nameInput.text;
+            savedPreset.unitName = cardName;
             EditorUtility.SetDirty(savedPreset);
             AssetDatabase.SaveAssets();
             usedGalleryPresets.Add(savedPreset); // just drawn, it's used this game
         }
         SyncGalleryList();
 #else
-        usedGalleryPresets.Add(Gallery.SaveToSaveFolder(nameInput.text, drawingCanvas.GetTextures()));
+        usedGalleryPresets.Add(Gallery.SaveToSaveFolder(cardName, layers));
 #endif
     }
 
@@ -636,7 +689,7 @@ public class Workshop : MonoBehaviour
     {
         AudioManager.instance.PlaySFX("ButtonSFX");
 
-        List<UnitPreset> options = GetUnusedGalleryDrawings();
+        List<UnitPreset> options = CanvasGalleryOptions();
         if (options.Count == 0) { Animations.instance.ShakeAnim(randomPresetButton, 5f, 1f); return; }
 
         // nothing loaded yet = -1, so it starts from the first one
@@ -654,7 +707,7 @@ public class Workshop : MonoBehaviour
     /// <summary>
     /// Drawings the gallery button goes through, without the ones used this game. Builds start with an empty gallery, only the player's own saved drawings
     /// </summary>
-    List<UnitPreset> GetUnusedGalleryDrawings()
+    public List<UnitPreset> GetUnusedGalleryDrawings()
     {
         List<UnitPreset> gallery = new List<UnitPreset>();
 #if UNITY_EDITOR
@@ -664,6 +717,16 @@ public class Workshop : MonoBehaviour
         gallery.AddRange(Gallery.GetSavedDrawings());
         return gallery.FindAll(preset => preset != null && !usedGalleryPresets.Contains(preset));
     }
+
+    /// <summary>
+    /// Canvas gallery button: also skips drawings already put on a starting card with its own gallery button
+    /// </summary>
+    List<UnitPreset> CanvasGalleryOptions() => GetUnusedGalleryDrawings().FindAll(preset => !draft.HoldsGalleryPreset(preset));
+
+    /// <summary>
+    /// The gallery buttons skip this drawing for the rest of the game
+    /// </summary>
+    public void MarkGalleryPresetUsed(UnitPreset preset) => usedGalleryPresets.Add(preset);
 
 #if UNITY_EDITOR
     /// <summary>
@@ -753,12 +816,4 @@ public class Workshop : MonoBehaviour
 #endif
     }
 
-
-    void StopStartingSequence()
-    {
-        startingSequence = false;
-        cardCreationUI.SetActive(false);
-        GameManager.instance.readyButton.gameObject.SetActive(true);
-        startingMinionCounter.gameObject.SetActive(false);
-    }
 }

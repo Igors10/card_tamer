@@ -63,8 +63,7 @@ public class GameManager : MonoBehaviour
     public int startingHearts = 3; // losing a round costs a heart, the last one lost loses the game
     public int startingStars;
     public int startingResourceAmount;
-    public int startingCardAmount = 4;
-    public int maxHandSize;
+    public int startingCardAmount = 4;    public int maxHandSize;
     public PlayerConfigObj playerConfig;
 
     // debug keys (O, A, K, E, Backspace) only in editor bot matches, in builds/online they'd fire while typing card names

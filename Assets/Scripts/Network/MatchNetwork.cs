@@ -18,7 +18,8 @@ public enum CommandType : byte
     Attack,         // battle: attacking card + target
     Choice,         // battle: card picked when a sticker asks (Phantom, Seer guess, hide and swap), -1 = skipped
     AttackStart,    // battle: card dragged out to attack, its unit comes out (target comes later with Attack)
-    AttackCancel    // battle: the attacker went back before a target was picked
+    AttackCancel,   // battle: the attacker went back before a target was picked
+    DraftPick       // workshop: empty card taken from the shared starting pool
 }
 
 /// <summary>
@@ -36,6 +37,7 @@ public struct MatchCommand
     public int index;           // DiscardFromHand, PlayCard, AddSticker: card in hand. CreateCard: unit preset (CardDatabase.GetAllPresets), -1 = drawing
                                 // ChooseTarget: unit in ExecuteManager.targetOptions. StopDice: how many dice
                                 // Attack: attacking card in the sender's cardsOnField. Choice: option, -1 = skipped
+                                // DraftPick: card in the draft pool
     public int lane;            // PlayCard: field in Player.fields. Attack: target in the other player's cardsOnField
     public int[] order;         // Arrange: for every field position, the card's place in the round start order
     public string cardName;     // CreateCard
@@ -252,7 +254,7 @@ public class MatchNetwork : NetworkBehaviour
         {
             command.layer1 = layers[0].EncodeToPNG();
             command.layer2 = layers[1].EncodeToPNG();
-            if (layers.Length > 2) command.layer3 = layers[2].EncodeToPNG();
+            if (layers.Length > 2 && layers[2] != null) command.layer3 = layers[2].EncodeToPNG();
         }
 
         SendCommand(command);
@@ -295,6 +297,14 @@ public class MatchNetwork : NetworkBehaviour
     public void SendAttackCancel()
     {
         SendCommand(new MatchCommand { type = CommandType.AttackCancel });
+    }
+
+    /// <summary>
+    /// Draft picks are applied by both games when they come back, so both see the picks in the same order
+    /// </summary>
+    public void SendDraftPick(int poolIndex)
+    {
+        SendCommand(new MatchCommand { type = CommandType.DraftPick, index = poolIndex });
     }
 
     void SendCommand(MatchCommand command)
@@ -367,6 +377,9 @@ public class MatchNetwork : NetworkBehaviour
         // targets and choices wait until this game is asking for one too (the other game might still be animating)
         if (command.type == CommandType.ChooseTarget) return gm.executeManager.targetOptions != null;
         if (command.type == CommandType.Choice) return FightManager.instance.WaitingForChoice;
+
+        // picks wait until this game's draft has started too (the rat can still be talking here)
+        if (command.type == CommandType.DraftPick) return gm.managerUI.workshop.draft.IsDrafting;
 
         // own commands were made on our turn, so they fit right away
         if (command.seat == GameData.localSeat) return true;
@@ -448,6 +461,10 @@ public class MatchNetwork : NetworkBehaviour
 
             case CommandType.AttackCancel:
                 FightManager.instance.ApplyAttackCancel(p);
+                break;
+
+            case CommandType.DraftPick:
+                gm.managerUI.workshop.draft.ApplyPick(p, command.index);
                 break;
         }
     }

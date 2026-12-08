@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: c7d8f9f79cd9e2f4ca34292f85c7f74e
+guid: 8110ad1e2d7bc164d958c16e6522e868
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 4922901360403457891
-    second: vagaina_1_0
+      213: -7221785157304106991
+    second: Joe_1_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -100,13 +100,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: vagaina_1_0
+      name: Joe_1_0
       rect:
         serializedVersion: 2
-        x: 76
-        y: 43
-        width: 41
-        height: 142
+        x: 37
+        y: 58
+        width: 195
+        height: 137
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -115,8 +115,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 367a22364b8a15440800000000000000
-      internalID: 4922901360403457891
+      spriteID: 11043be79a017cb90800000000000000
+      internalID: -7221785157304106991
       vertices: []
       indices: 
       edges: []
@@ -135,7 +135,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      vagaina_1_0: 4922901360403457891
+      Joe_1_0: -7221785157304106991
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

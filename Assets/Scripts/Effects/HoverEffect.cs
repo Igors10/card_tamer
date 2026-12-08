@@ -8,7 +8,8 @@ public class HoverEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
 
     [SerializeField] Image image;
     [SerializeField] bool inGame = true;
-    [SerializeField] float sizeMod = 1.1f;
+    [SerializeField] float sizeMod = 1.1f; // 1 = no scaling on hover
+    [SerializeField] float clickPopStrength = -0.25f;
     Vector3 defaultScale;
     Vector3 highlightedScale;
     float defaultAlpha = 0f;
@@ -64,7 +65,7 @@ public class HoverEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
 
         if (Animations.instance != null)
         {
-            Animations.instance.PopAnim(this.gameObject, 0.3f, -0.25f);
+            Animations.instance.PopAnim(this.gameObject, 0.3f, clickPopStrength);
         }
     }
 }

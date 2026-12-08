@@ -689,7 +689,8 @@ public class Card : MonoBehaviour
     /// <summary>
     /// The local player doesn't know this card (opponent's face down card)
     /// </summary>
-    public bool HiddenFromLocalPlayer => faceDown && player != GameManager.instance.player;
+    public bool HiddenFromLocalPlayer => unknownCard || (faceDown && player != GameManager.instance.player);
+    [HideInInspector] public bool unknownCard; // workshop draft: face down empty card, nobody knows its sticker (picker sees it after picking)
 
     void RefreshFace()
     {

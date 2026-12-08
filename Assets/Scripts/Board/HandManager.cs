@@ -27,6 +27,7 @@ public class HandManager : MonoBehaviour
     [SerializeField] RectTransform handShownPos;
     [SerializeField] RectTransform handHiddenPos;
     [SerializeField] float handHideDistance;
+    [SerializeField] float draftHandHideDistance = 90f; // workshop draft: the pool reaches low, the hand comes up only right at the bottom
     [SerializeField] float handHideDistanceVertical;
     [SerializeField] float handHideSpeed;
     [SerializeField] float roundFieldRaise = 130f; // during the round the hand (field) sits this much higher
@@ -275,13 +276,15 @@ public class HandManager : MonoBehaviour
         bool inRound = GameManager.instance.currentState != GameState.BUYING;
         bool clashing = FightManager.instance != null && FightManager.instance.Clashing;
         bool discarding = GameManager.instance.discardManager.RoundDiscarding;
-        bool forceShow = GameManager.instance.managerUI.workshop.ChoosingStickerCard || (inRound && neverHideInRound && !clashing && !discarding);
-        // the hand is out of the way while a new card is drawn and named
-        bool forceHide = !inRound && !forceShow && (activeCard != null || GameManager.instance.managerUI.workshop.MakingCard);
+        Workshop workshop = GameManager.instance.managerUI.workshop;
+        bool forceShow = workshop.ChoosingStickerCard || (inRound && neverHideInRound && !clashing && !discarding);
+        // the hand is out of the way while a new card is drawn and named (starting cards: until arranging)
+        bool forceHide = !inRound && !forceShow && (activeCard != null || workshop.HandHidden);
         RectTransform handRT = hand.GetComponent<RectTransform>();
         float hideSpeed = 0f;
 
-        bool cursorNearHand = Input.mousePosition.y < handHideDistance && Mathf.Abs(hand.transform.position.x - Input.mousePosition.x) < handHideDistanceVertical;
+        float showDistance = workshop.draft.IsDrafting ? draftHandHideDistance : handHideDistance;
+        bool cursorNearHand = Input.mousePosition.y < showDistance &&Mathf.Abs(hand.transform.position.x - Input.mousePosition.x) < handHideDistanceVertical;
         bool shouldShow = !forceHide && (forceShow || cursorNearHand);
 
         // a hiding hand drops the hover of your cards, or the raised card keeps jittering under the cursor
@@ -316,7 +319,7 @@ public class HandManager : MonoBehaviour
 
         // not even the hidden hand peeks out while a new card is drawn and named
         // (faded out instead of turned off, new cards get added to it right when the card is made)
-        bool makingCard = GameManager.instance.managerUI.workshop.MakingCard;
+        bool makingCard = workshop.HandHidden;
         if (handGroup == null) handGroup = hand.GetComponent<CanvasGroup>();
         if (handGroup == null) handGroup = hand.AddComponent<CanvasGroup>();
         handGroup.alpha = makingCard ? 0f : 1f;

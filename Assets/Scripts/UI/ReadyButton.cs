@@ -33,6 +33,9 @@ public class ReadyButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
         // the cards are arranged
         if (GameManager.instance.currentState == GameState.PLACING) RatBuddy.instance.ClearHint("ArrangeHint", "ArrangeProtectHint", "ArrangeBuffHint");
 
+        // starting cards drawn in the draft go to the hand now (online they're sent before the Ready)
+        GameManager.instance.managerUI.workshop.GiveDraftCards();
+
         // online the press goes to the server first, both games apply it when it comes back (MatchNetwork)
         if (!GameManager.instance.playerConfig.offlineMatch)
         {

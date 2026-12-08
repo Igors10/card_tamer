@@ -38,12 +38,14 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     [HideInInspector] public bool developersMode = false;
 
-    [Header("paper shape")] // optional (the note canvas has none). Random colored shape under the drawing, the eraser and clear don't touch it
+    [Header("paper shape")] // optional (the note canvas has none). Random colored shape under the drawing (added with a button), the eraser and clear don't touch it
     [SerializeField] RawImage shapeImage; // same size as the canvas, behind it
     [SerializeField] Sprite[] shapeSprites; // texture has to be readable
     [SerializeField] float shapeFill = 0.55f; // longer side of the shape, part of the canvas
     [SerializeField] int shapeTextureSize = 512; // sharper than the drawing (it's stretched over the same area)
+    [SerializeField] GameObject removeShapeButton; // only there while the canvas has a shape
     Texture2D shapeTexture;
+    int shapeIndex = -1; // which shapeSprites one is on the canvas (the next random one is different)
     bool shapeShown;
 
     /// <summary>
@@ -84,17 +86,30 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     // === Paper shape ===
     /// <summary>
-    /// Random paper shape in a random color, made for each empty card option (the picked one goes on the canvas with SetShape)
+    /// Shape button: puts a random paper shape in a random color under the drawing, a different shape than the one there now
     /// </summary>
-    public Texture2D MakeRandomShape()
+    public void AddRandomShape()
     {
-        // not the pencil color, the pencil would be invisible on it
-        Color pencilColor = GameManager.instance.player.playerColor;
-        Color color = Colors.instance.GetRandomColor();
-        for (int tries = 0; tries < 20 && IsColorMatch(color, pencilColor); tries++) color = Colors.instance.GetRandomColor();
+        if (shapeImage == null) return;
 
-        Sprite shape = shapeSprites[Random.Range(0, shapeSprites.Length)];
-        return MakeShapeTexture(shape.texture, shape.textureRect, color, shapeFill);
+        int index = Random.Range(0, shapeSprites.Length);
+        if (shapeSprites.Length > 1 && HasShape && index == shapeIndex) index = (index + Random.Range(1, shapeSprites.Length)) % shapeSprites.Length;
+        shapeIndex = index;
+
+        Sprite shape = shapeSprites[index];
+        AudioManager.instance.PlaySFX("PaperSFX");
+        SetShapeTexture(MakeShapeTexture(shape.texture, shape.textureRect, Colors.instance.GetRandomColor(), shapeFill));
+    }
+
+    /// <summary>
+    /// Remove shape button: no paper shape under the drawing
+    /// </summary>
+    public void RemoveShape()
+    {
+        if (shapeImage == null) return;
+
+        AudioManager.instance.PlaySFX("PaperSFX");
+        SetShapeTexture(null);
     }
 
     /// <summary>
@@ -102,6 +117,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     /// </summary>
     public void SetShape(Texture2D shape)
     {
+        shapeIndex = -1;
         if (shapeImage != null) SetShapeTexture(shape);
     }
 
@@ -147,17 +163,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         shapeShown = show;
         shapeImage.enabled = show;
-    }
-
-    /// <summary>
-    /// Shape button: removes the shape, or brings it back
-    /// </summary>
-    public void ToggleShape()
-    {
-        if (shapeImage == null || shapeTexture == null) return;
-
-        AudioManager.instance.PlaySFX("PaperSFX");
-        ShowShape(!shapeShown);
+        if (removeShapeButton != null) removeShapeButton.SetActive(show);
     }
 
     public void SelectBrush(string brushSize)

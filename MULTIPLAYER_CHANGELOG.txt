@@ -223,3 +223,14 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
   - CreateCard sends the drawing's paper shape as a third PNG layer
     (MatchCommand.layer3, null = no shape).
   - Not tested with two players yet.
+
+2026-12-08  Starting card draft
+  - New command DraftPick (index = card in the draft pool). Applied by both
+    games when it comes back; CanApply waits until this game's draft started.
+  - Pool (4 default, 4 random, 4 face down stickers + paper shapes) is rolled
+    with UnityEngine.Random seeded from GameRandom.Seed (state restored after),
+    so both games build the same pool. Paper shape colors no longer skip
+    the player's color (it would differ between the two games).
+  - Own picks go to the local hand as empty cards right away (not sent). On
+    Ready all 4 CreateCard commands go out (hand order), then Ready.
+  - Not tested with two players yet.

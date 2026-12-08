@@ -1,10 +1,16 @@
 fileFormatVersion: 2
-guid: e0dd6e3bbafb37446b94b62a52a78e57
+guid: 4e01ce98cbd293c45bc7cbc4fb2063f5
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 5337718827743115004
-    second: tfytryrtye_2_0
+      213: 6696970737070163531
+    second: Joe_2_0
+  - first:
+      213: 6281962675786907477
+    second: Joe_2_1
+  - first:
+      213: -243368845074617302
+    second: Joe_2_2
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -100,13 +106,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: tfytryrtye_2_0
+      name: Joe_2_0
       rect:
         serializedVersion: 2
-        x: 0
-        y: 0
-        width: 256
-        height: 256
+        x: 50
+        y: 56
+        width: 149
+        height: 137
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -115,8 +121,52 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: cf6fa8e4ef2631a40800000000000000
-      internalID: 5337718827743115004
+      spriteID: b46c04e376b60fc50800000000000000
+      internalID: 6696970737070163531
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Joe_2_1
+      rect:
+        serializedVersion: 2
+        x: 180
+        y: 126
+        width: 27
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 55f7a8635c30e2750800000000000000
+      internalID: 6281962675786907477
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Joe_2_2
+      rect:
+        serializedVersion: 2
+        x: 155
+        y: 56
+        width: 15
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a2c2ee723516f9cf0800000000000000
+      internalID: -243368845074617302
       vertices: []
       indices: 
       edges: []
@@ -135,7 +185,9 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      tfytryrtye_2_0: 5337718827743115004
+      Joe_2_0: 6696970737070163531
+      Joe_2_1: 6281962675786907477
+      Joe_2_2: -243368845074617302
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

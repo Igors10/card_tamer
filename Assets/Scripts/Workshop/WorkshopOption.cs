@@ -4,28 +4,50 @@ using UnityEngine.EventSystems;
 /// <summary>
 /// Workshop: one of the empty cards to pick from, it already has its base sticker on it (the player draws on the picked one)
 /// </summary>
-public class WorkshopOption : MonoBehaviour, IPointerClickHandler
+public class WorkshopOption : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
 {
     public Card card; // its own input is off, clicks land here
     Sticker sticker;
-    Texture2D shape; // random paper shape, the canvas starts with it if this card is picked
     [HideInInspector] public Workshop workshop;
+    public System.Action<WorkshopOption> onClick; // set = the draft handles the click instead of the workshop
+    bool clickable = true;
+
+    public Sticker Sticker => sticker;
 
     /// <summary>
-    /// Shows an empty card (no drawing, no name) with the sticker and a random paper shape
+    /// Can't be clicked = no glow on hover either
     /// </summary>
-    public void Show(Sticker newSticker, Player player, Color secondColor)
+    public bool Clickable
+    {
+        get => clickable;
+        set { clickable = value; if (!value) card.CardGlow(false); }
+    }
+
+    /// <summary>
+    /// Shows an empty card (no art) with the sticker
+    /// </summary>
+    public void Show(Sticker newSticker, Player player, Color secondColor, string cardName = "")
     {
         sticker = newSticker;
-        shape = workshop.drawingCanvas.MakeRandomShape();
-        Sprite shapeSprite = Sprite.Create(shape, new Rect(0, 0, shape.width, shape.height), new Vector2(0.5f, 0.5f));
-
-        CreatureObj emptyCard = GameManager.instance.cardGenerator.ConstructNewCard("", new Sprite[] { null, null, shapeSprite }, newSticker, secondColor);
+        CreatureObj emptyCard = GameManager.instance.cardGenerator.ConstructNewCard(cardName, new Sprite[3], newSticker, secondColor);
         card.AssignCardData(emptyCard, player);
     }
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        workshop.PickAbilityOption(sticker, shape);
+        if (!clickable) return;
+        card.CardGlow(false);
+        if (onClick != null) onClick(this);
+        else workshop.PickAbilityOption(sticker);
+    }
+
+    // hovered cards glow
+    public void OnPointerEnter(PointerEventData eventData) => card.CardGlow(clickable);
+
+    public void OnPointerExit(PointerEventData eventData) => card.CardGlow(false);
+
+    void OnDisable()
+    {
+        card.CardGlow(false);
     }
 }

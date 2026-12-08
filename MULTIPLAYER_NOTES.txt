@@ -35,7 +35,7 @@ Model for the match itself - the "command model" (details in 3c):
 
 Done so far: main menu -> lobby -> both players land in the same Board match
 with the same seed, the opponent's nickname and a random starting player
-(section 3b). Commands work: Ready, workshop results (incl. stickers),
+(section 3b). Commands work: Ready, starting card draft, workshop results (incl. stickers),
 arranging, attacks, dice, sticker choices (3c).
 
 
@@ -421,6 +421,26 @@ Choice (CommandType.Choice: index = option, -1 = skipped)
   JokerScrambles, after the Scouts), before Player.EndTurn, so the next turn
   only starts once these choices are done. Locked cards can't attack (Player.CanAttackWith).
 
+Starting card draft (CommandType.DraftPick: index = card in the pool)
+  WorkshopDraft (on CardCreationUI/DraftUI). Both games build the same 12
+  card pool in BuildPool: UnityEngine.Random is seeded with GameRandom.Seed
+  for the stickers, then the old random state is put back. GameRandom
+  itself isn't used, CallCount stays the same. Pool cards have no paper
+  shape (players add one on the canvas, it travels as layer3).
+  GameManager.firstPlayer picks first, then the players alternate. A click
+  only sends DraftPick (pickSent blocks a second one), both games run
+  WorkshopDraft.ApplyPick when it comes back. CanApply waits until
+  draft.IsDrafting (the other game can still be in the rat's welcome).
+  Face down cards are only hidden on screen (Card.unknownCard), both games
+  know them.
+  Own picks go straight into the local hand as empty cards (not sent), the
+  drawing replaces their data. Nothing about them is sent until Ready:
+  ReadyButton -> Workshop.GiveDraftCards -> CreateCard for each card in
+  hand order, then Ready. A card loaded with the gallery button under it is
+  sent like a drawing (the gallery preset's layer textures). So before Ready the other game shows an empty hand
+  for this player (no state change happens in between, the desync check is
+  fine).
+
 Old commands (PlayCard, ChooseTarget) belong to the old lane rules and
   aren't sent anymore.
 
@@ -554,12 +574,13 @@ Workshop results (PickColor, CreateCard, DiscardFromHand, AddSticker)
   - PickColor: not sent anymore, colors are picked in the lobby. Online the
     workshop skips its color select (Workshop.Start / PlayWelcomeDialogue),
     Player.InitPlayer takes the remote color from GameData.seatColors.
-  - CreateCard: Workshop.CreateNewCard, sent before CardGenerator.CreateCard.
+  - CreateCard: Workshop.CreateNewCard, sent before CardGenerator.CreateCard
+    (starting cards: WorkshopDraft.GiveCards on Ready, see the draft above).
       ability  base sticker by asset name -> CardGenerator.GetAbilityByName,
                plus its side (onRight)
       art      drawing: both layers as PNG bytes (256x256, a few KB;
                FishNet splits big reliable messages itself), plus the
-               colored paper shape (layer3, null if the player removed it)
+               colored paper shape (layer3, null if the card has none)
                empty canvas: index of the preset in
                CardDatabase.GetAllPresets() (sets in order, basic then special)
       color    second color as it is.

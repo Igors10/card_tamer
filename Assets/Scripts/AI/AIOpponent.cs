@@ -67,13 +67,18 @@ public class AIOpponent : MonoBehaviour
         }
     }
 
-    public void AddBasic()
+    /// <summary>
+    /// New basic card with a random premade drawing, sticker = the one picked in the workshop draft (random if none)
+    /// </summary>
+    public void AddBasic(Sticker sticker = null)
     {
+        generator = GameManager.instance.cardGenerator;
+
         // refills the list if its empty
         if (basicUnitPresets == null || basicUnitPresets.Count == 0) basicUnitPresets = new List<UnitPreset>(chosenIdentity.basicUnits);
-   
+
         // choosing random ability
-        Sticker newAbility = generator.PickRandomSticker("basic");
+        Sticker newAbility = (sticker != null) ? sticker : generator.PickRandomSticker("basic");
         // choosing random unit preset
         UnitPreset newUnitPreset = basicUnitPresets[Random.Range(0, basicUnitPresets.Count)];
         basicUnitPresets.Remove(newUnitPreset);
