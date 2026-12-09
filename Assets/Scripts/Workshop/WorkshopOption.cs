@@ -41,8 +41,11 @@ public class WorkshopOption : MonoBehaviour, IPointerClickHandler, IPointerEnter
         else workshop.PickAbilityOption(sticker);
     }
 
-    // hovered cards glow
-    public void OnPointerEnter(PointerEventData eventData) => card.CardGlow(clickable);
+    // hovered cards glow (not while something is dragged over, the draft slot glows for a dragged sticker itself)
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        if (eventData.pointerDrag == null) card.CardGlow(clickable);
+    }
 
     public void OnPointerExit(PointerEventData eventData) => card.CardGlow(false);
 

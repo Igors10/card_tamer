@@ -17,6 +17,8 @@ public class ShopSticker : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
     [SerializeField] float hoverScale = 1.15f; // the icon grows a bit while hovered
     [SerializeField] float dimmedAlpha = 0.4f; // too expensive stickers fade to this
     CanvasGroup group;
+    float rightPivotX, rightPosX; // the tooltip's usual side (right of the icon)
+    bool tooltipSideSaved;
 
     public Sticker Offered { get; private set; } // null once it's bought
     public Button Button => button;
@@ -60,7 +62,28 @@ public class ShopSticker : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
             tooltipCanvas.overrideSorting = true;
             tooltipCanvas.sortingOrder = 1; // main UI canvas is 0
         }
+        if (show) KeepTooltipOnScreen();
         icon.transform.localScale = Vector3.one * (show ? hoverScale : 1f);
+    }
+
+    /// <summary>
+    /// The text goes on the right of the icon, or on the left if it wouldn't fit on the screen there
+    /// </summary>
+    void KeepTooltipOnScreen()
+    {
+        RectTransform rt = (RectTransform)tooltip.transform;
+        if (!tooltipSideSaved) { rightPivotX = rt.pivot.x; rightPosX = rt.anchoredPosition.x; tooltipSideSaved = true; }
+
+        // on the right first, then checking its right edge against the edge of the UI (the root canvas covers the screen)
+        rt.pivot = new Vector2(rightPivotX, rt.pivot.y);
+        rt.anchoredPosition = new Vector2(rightPosX, rt.anchoredPosition.y);
+        Vector3[] corners = new Vector3[4];
+        rt.GetWorldCorners(corners);
+        RectTransform screen = (RectTransform)GetComponentInParent<Canvas>().rootCanvas.transform;
+        if (screen.InverseTransformPoint(corners[2]).x <= screen.rect.xMax) return;
+
+        rt.pivot = new Vector2(1 - rightPivotX, rt.pivot.y);
+        rt.anchoredPosition = new Vector2(-rightPosX, rt.anchoredPosition.y);
     }
 
     /// <summary>

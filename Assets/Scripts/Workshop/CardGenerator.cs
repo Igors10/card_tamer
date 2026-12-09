@@ -127,7 +127,7 @@ public class CardGenerator : MonoBehaviour
 
         newCard.name = cardName;
         newCard.unitSprite = cardSprite;
-        newCard.stickers.Add(baseSticker);
+        if (baseSticker != null) newCard.stickers.Add(baseSticker); // null = blank card (quick start, the sticker comes later)
         newCard.secondaryColor = secondaryColor;
 
         return newCard;

@@ -6,10 +6,21 @@ using UnityEngine;
 /// Starting cards: players take turns picking empty cards from a shared pool (defaults, random stickers, face down),
 /// then draw and name their picks on the drawing screen. Picks go straight to the hand as empty cards and get the art and name
 /// as they're made, online the other game gets them on Ready (Workshop.GiveDraftCards).
-/// Online the pool is rolled from the match seed, so both games have the same one, picks are DraftPick commands
+/// Online the pool is rolled from the match seed, so both games have the same one, picks are DraftPick commands.
+/// Quick start (pickInTurns off): no picking, the drawing screen starts with blank cards. Once they're drawn and named,
+/// Ready brings up a row of stickers and each card gets one dragged onto it, the next Ready is the real one
 /// </summary>
 public class WorkshopDraft : MonoBehaviour
 {
+    [SerializeField] bool pickInTurns = true; // on: the draft, off: quick start
+
+    [Header("quick start")]
+    [SerializeField] Transform stickerRow; // under the cards (child of the draw slots, so it hides with them)
+    [SerializeField] DraftSticker stickerPrefab;
+    [SerializeField] int stickersPerGroup = 4; // default stickers, random stickers
+    [SerializeField] float stickerSpacing = 125f;
+    [SerializeField] float stickerZigZag = 30f; // every other sticker is this much higher, the rest this much lower
+    [SerializeField] Vector2 lastStickerOffset = new Vector2(22.5f, 94f); // moves the last sticker up, out from under the Ready button
     [Header("pool")]
     [SerializeField] WorkshopOption optionPrefab;
     [SerializeField] Transform poolParent;
@@ -43,10 +54,11 @@ public class WorkshopDraft : MonoBehaviour
     /// </summary>
     class DrawSlot
     {
-        public Sticker sticker;
+        public Sticker sticker; // quick start: null until one is dragged on
+        public DraftSticker rowSticker; // quick start: the sticker from the row that's on it
         public WorkshopOption option;
         public DraftSlotCard slotCard;
-        public Card handCard;
+        public Card handCard; // quick start: made on Ready
         public CreatureObj drawnCard;
         public UnitPreset preset; // empty canvas = premade card
         public Texture2D[] layers;
@@ -62,6 +74,8 @@ public class WorkshopDraft : MonoBehaviour
     readonly List<PoolCard> pool = new List<PoolCard>();
     readonly List<Sticker> opponentPicks = new List<Sticker>();
     readonly List<DrawSlot> drawSlots = new List<DrawSlot>();
+    readonly List<DraftSticker> rowStickers = new List<DraftSticker>();
+    bool stickerStep; // quick start: art and names are done, stickers go on
     DrawSlot drawingSlot; // the canvas is open for this one
     Player picker;
     bool pickSent; // online: waiting for our pick to come back
@@ -71,7 +85,7 @@ public class WorkshopDraft : MonoBehaviour
     /// Picking is going on (online the other player's picks wait until this game is drafting too)
     /// </summary>
     public bool IsDrafting { get; private set; }
-    public bool HasCardsToGive => drawSlots.Count > 0 && drawSlots.TrueForAll(slot => slot.Done);
+    public bool HasCardsToGive => drawSlots.Count > 0 && drawSlots.TrueForAll(slot => slot.Done && (!stickerStep || slot.sticker != null));
 
     /// <summary>
     /// From the drawing screen until the workshop is over (arranging), the hand is hidden
@@ -84,14 +98,17 @@ public class WorkshopDraft : MonoBehaviour
         workshop = owner;
         GameManager gm = GameManager.instance;
 
-        BuildPool();
         ClearDrawSlots();
         opponentPicks.Clear();
         opponentIcon.Clear();
-        poolParent.gameObject.SetActive(true);
+        opponentIcon.gameObject.SetActive(pickInTurns);
+        poolParent.gameObject.SetActive(pickInTurns);
         drawSlotsParent.gameObject.SetActive(false);
         gameObject.SetActive(true);
 
+        if (!pickInTurns) { StartQuickStart(); return; }
+
+        BuildPool();
         IsDrafting = true;
         picker = gm.firstPlayer;
         StartPickTurn();
@@ -118,14 +135,7 @@ public class WorkshopDraft : MonoBehaviour
             PoolCard poolCard = new PoolCard { faceDown = group == 2 };
 
             if (group == 0) poolCard.sticker = generator.PickRandomSticker("default");
-            else
-            {
-                // never the default sticker, random stickers also try to be different from each other (only repeat if there are not enough)
-                poolCard.sticker = generator.PickRandomSticker("basic");
-                for (int tries = 0; tries < 50 && (poolCard.sticker.ability == defaultAbility || (group == 1 && tries < 20 && randomAbilities.Contains(poolCard.sticker.ability))); tries++)
-                    poolCard.sticker = generator.PickRandomSticker("basic");
-                if (group == 1) randomAbilities.Add(poolCard.sticker.ability);
-            }
+            else poolCard.sticker = PickRandomSticker(defaultAbility, (group == 1) ? randomAbilities : null);
             pool.Add(poolCard);
         }
 
@@ -150,6 +160,107 @@ public class WorkshopDraft : MonoBehaviour
             option.Show(pool[i].sticker, player, workshop.chosenSecondColor);
             pool[i].option = option;
         }
+    }
+
+    /// <summary>
+    /// Random basic sticker, never the default one. With a list it also tries to be different from the ones in it
+    /// (only repeats if there are not enough) and is added to it
+    /// </summary>
+    Sticker PickRandomSticker(AbilityObj defaultAbility, List<AbilityObj> different)
+    {
+        CardGenerator generator = GameManager.instance.cardGenerator;
+        Sticker sticker = generator.PickRandomSticker("basic");
+        for (int tries = 0; tries < 50 && (sticker.ability == defaultAbility || (different != null && tries < 20 && different.Contains(sticker.ability))); tries++)
+            sticker = generator.PickRandomSticker("basic");
+        different?.Add(sticker.ability);
+        return sticker;
+    }
+
+    // ==================== QUICK START ============================
+
+    /// <summary>
+    /// Straight to the drawing screen with blank cards (the bot gets its usual random hand)
+    /// </summary>
+    void StartQuickStart()
+    {
+        Player opponent = GameManager.instance.opponent;
+        if (opponent.isAI) opponent.AIplayer.CreateAIStartingHand();
+
+        for (int i = 0; i < GameManager.instance.startingCardAmount; i++) drawSlots.Add(new DrawSlot());
+        drawScreenStateNr = GameManager.instance.stateNr;
+        ShowDrawSlots();
+    }
+
+    /// <summary>
+    /// Ready on the quick start drawing screen: art and names are final, the sticker row comes up.
+    /// False = not the quick start or the stickers are already there (it's the real Ready)
+    /// </summary>
+    public bool TryStartStickerStep()
+    {
+        if (pickInTurns || stickerStep) return false;
+
+        stickerStep = true;
+        AudioManager.instance.PlaySFX("ShopStarSFX");
+        foreach (DrawSlot slot in drawSlots) slot.slotCard.SetEditable(false);
+        BuildStickerRow();
+        ShowDrawSlots();
+        return true;
+    }
+
+    /// <summary>
+    /// Default stickers, then random ones, in a zig zag row under the cards (local random, the cards are sent with their stickers)
+    /// </summary>
+    void BuildStickerRow()
+    {
+        CardGenerator generator = GameManager.instance.cardGenerator;
+        AbilityObj defaultAbility = generator.PickRandomAbility("default");
+        List<AbilityObj> randomAbilities = new List<AbilityObj>();
+        int count = stickersPerGroup * 2;
+
+        stickerRow.gameObject.SetActive(true);
+        stickerRow.SetAsLastSibling(); // dragged stickers go over the cards
+        for (int i = 0; i < count; i++)
+        {
+            Sticker sticker = (i < stickersPerGroup) ? generator.PickRandomSticker("default") : PickRandomSticker(defaultAbility, randomAbilities);
+            DraftSticker rowSticker = Instantiate(stickerPrefab, stickerRow);
+            Vector3 position = new Vector3((i - (count - 1) / 2f) * stickerSpacing, (i % 2 == 0) ? stickerZigZag : -stickerZigZag, 0);
+            if (i == count - 1) position += (Vector3)lastStickerOffset;
+            rowSticker.Init(sticker, position);
+            rowStickers.Add(rowSticker);
+        }
+    }
+
+    void ClearStickerRow()
+    {
+        foreach (DraftSticker rowSticker in rowStickers) Destroy(rowSticker.gameObject);
+        rowStickers.Clear();
+        if (stickerRow != null) stickerRow.gameObject.SetActive(false); // the draft doesn't need it
+        stickerStep = false;
+    }
+
+    /// <summary>
+    /// A row sticker was dropped on a card: it goes on, the card's previous one goes back to the row
+    /// </summary>
+    void StickerDropped(DrawSlot slot, DraftSticker dropped)
+    {
+        if (!stickerStep) return;
+
+        // first sticker = the card is ready: glow behind it, over the other cards (the stickers stay on top)
+        if (slot.sticker == null)
+        {
+            slot.option.transform.SetAsLastSibling();
+            stickerRow.SetAsLastSibling();
+            slot.slotCard.PresentReady();
+        }
+
+        if (slot.rowSticker != null) slot.rowSticker.SetOnCard(false);
+        slot.rowSticker = dropped;
+        slot.sticker = dropped.Sticker;
+        dropped.SetOnCard(true);
+        AudioManager.instance.PlaySFX("CardPlaySFX");
+
+        RefreshSlot(slot);
+        ShowDrawSlots();
     }
 
     void StartPickTurn()
@@ -293,6 +404,7 @@ public class WorkshopDraft : MonoBehaviour
         foreach (DrawSlot slot in drawSlots) if (slot.option != null) Destroy(slot.option.gameObject);
         drawSlots.Clear();
         drawingSlot = null;
+        ClearStickerRow();
     }
 
     /// <summary>
@@ -322,6 +434,7 @@ public class WorkshopDraft : MonoBehaviour
             slot.slotCard.drawClicked = () => OpenCanvas(thisSlot);
             slot.slotCard.galleryClicked = () => LoadFromGallery(thisSlot);
             slot.slotCard.nameChanged = newName => { thisSlot.cardName = newName; RefreshSlot(thisSlot); ShowDrawSlots(); };
+            slot.slotCard.stickerDropped = dropped => StickerDropped(thisSlot, dropped);
         }
 
         // gallery buttons only where there's a drawing to switch to
@@ -329,17 +442,17 @@ public class WorkshopDraft : MonoBehaviour
         {
             List<UnitPreset> options = GalleryOptions(slot);
             slot.slotCard.ShowGalleryButton(options.Count > (options.Contains(slot.galleryPreset) ? 1 : 0));
+            slot.slotCard.ShowStickerHint(stickerStep && slot.sticker == null);
         }
 
         if (HasCardsToGive)
         {
-            workshop.ChangeHint("All cards are ready!");
+            workshop.ChangeHint(stickerStep || pickInTurns ? "All cards are ready!" : "All cards are drawn!");
             GameManager.instance.readyButton.gameObject.SetActive(true);
-            GameManager.instance.readyButton.UpdateButtonState("Ready");
-        }
+            GameManager.instance.readyButton.UpdateButtonState("Ready");        }
         else
         {
-            workshop.ChangeHint("Draw and name your cards");
+            workshop.ChangeHint(stickerStep ? "Drag a sticker onto each card" : "Draw and name your cards");
             GameManager.instance.readyButton.gameObject.SetActive(false);
         }
     }
@@ -355,15 +468,16 @@ public class WorkshopDraft : MonoBehaviour
     List<UnitPreset> GalleryOptions(DrawSlot slot) => workshop.GetUnusedGalleryDrawings().FindAll(preset => !HoldsGalleryPreset(preset, slot));
 
     /// <summary>
-    /// Gallery button under a card: the next gallery drawing goes on it with its name (starts from the first one, wraps around)
+    /// Gallery button under a card: a random gallery drawing goes on it with its name (not the one it already has)
     /// </summary>
     void LoadFromGallery(DrawSlot slot)
     {
         AudioManager.instance.PlaySFX("ButtonSFX");
         List<UnitPreset> options = GalleryOptions(slot);
+        if (options.Count > 1) options.Remove(slot.galleryPreset);
         if (options.Count == 0) return;
 
-        UnitPreset preset = options[(options.IndexOf(slot.galleryPreset) + 1) % options.Count];
+        UnitPreset preset = options[Random.Range(0, options.Count)];
         slot.galleryPreset = preset;
         slot.art = preset.sprite;
         slot.artColor = workshop.chosenSecondColor;
@@ -394,7 +508,7 @@ public class WorkshopDraft : MonoBehaviour
         CardGenerator generator = GameManager.instance.cardGenerator;
 
         slot.drawnCard = generator.ConstructNewCard(slot.cardName.Trim(), art, slot.sticker, color);
-        slot.handCard.AssignCardData(slot.drawnCard, player);
+        if (slot.handCard != null) slot.handCard.AssignCardData(slot.drawnCard, player);
         slot.option.card.AssignCardData(generator.ConstructNewCard("", art, slot.sticker, color), player); // the name field shows the name
         slot.slotCard.SetHasArt(slot.art != null);
     }
@@ -420,13 +534,14 @@ public class WorkshopDraft : MonoBehaviour
     }
 
     /// <summary>
-    /// Ready: the drawn cards are already in the hand, online the other game gets them now, left to right (before the Ready)
+    /// Ready: the drawn cards are already in the hand (quick start: they go there now), online the other game gets them now, left to right (before the Ready)
     /// </summary>
     public void GiveCards()
     {
         GameManager gm = GameManager.instance;
         foreach (DrawSlot slot in drawSlots)
         {
+            if (slot.handCard == null) gm.cardGenerator.CreateCard(slot.drawnCard, gm.player);
             if (slot.saveToGallery) workshop.SaveToGallery(slot.drawnCard.name, slot.layers);
             if (slot.galleryPreset != null) workshop.MarkGalleryPresetUsed(slot.galleryPreset);
             if (!gm.playerConfig.offlineMatch) MatchNetwork.instance.SendCreateCard(slot.drawnCard, slot.preset, slot.layers);

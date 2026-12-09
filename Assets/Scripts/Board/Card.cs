@@ -461,10 +461,11 @@ public class Card : MonoBehaviour
         if (compactStickers) SetStickersCompact(true); // new strips (a sticker was added) join the icon row
 
         // base power, special cards have a purple star (saved lazily, opponent cards can be initialized before Awake)
+        // (blank cards without a sticker show no power)
         AbilityObj baseSticker = cardData.BaseSticker;
-        powerText.text = baseSticker.GetPowerText();
+        powerText.text = (baseSticker != null) ? baseSticker.GetPowerText() : "";
         if (!defaultPowerColorSaved) { defaultPowerColor = powerBG.color; defaultPowerColorSaved = true; }
-        powerBG.color = (baseSticker.isSpecial) ? specialPowerColor : defaultPowerColor;
+        powerBG.color = (baseSticker != null && baseSticker.isSpecial) ? specialPowerColor : defaultPowerColor;
     }
 
     public void AssignCardData(CreatureObj newCardData, Player owner)

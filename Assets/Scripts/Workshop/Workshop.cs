@@ -265,15 +265,18 @@ public class Workshop : MonoBehaviour
     }
 
     /// <summary>
-    /// Ready pressed: the starting cards drawn in the draft go to the hand (does nothing outside the starting sequence)
+    /// Ready pressed: the starting cards drawn in the draft go to the hand (does nothing outside the starting sequence).
+    /// True = the press only moved the quick start on to the stickers, it isn't a Ready
     /// </summary>
-    public void GiveDraftCards()
+    public bool DraftReadyPressed()
     {
-        if (!startingSequence || !draft.HasCardsToGive) return;
+        if (!startingSequence || !draft.HasCardsToGive) return false;
+        if (draft.TryStartStickerStep()) return true;
 
         draft.GiveCards();
         startingSequence = false;
         cardCreationUI.SetActive(false);
+        return false;
     }
 
     /// <summary>
@@ -479,7 +482,7 @@ public class Workshop : MonoBehaviour
         // new drawings are saved by default
         saveToGalleryToggle.isOn = true;
 
-        // gallery button starts from the first drawing again, only shown when there's an unused one
+        // nothing loaded from the gallery yet, the button is only shown when there's an unused drawing
         loadedGalleryPreset = null;
         randomPresetButton.SetActive(CanvasGalleryOptions().Count > 0);
 
@@ -640,7 +643,8 @@ public class Workshop : MonoBehaviour
 
         if (drawingCanvas.IsCanvasEmpty())
         {
-            preset = (chosenAbility.ability.isSpecial) ? GameManager.instance.cardDatabase.GetRandomSpecialPreset() : GameManager.instance.cardDatabase.GetRandomBasicPreset();
+            // (quick start cards are drawn before they have a sticker)
+            preset = (chosenAbility != null && chosenAbility.ability.isSpecial) ? GameManager.instance.cardDatabase.GetRandomSpecialPreset() : GameManager.instance.cardDatabase.GetRandomBasicPreset();
             sprites = preset.sprite;
             artColor = Colors.instance.GetDarkenColor(player.playerColor); // presets are made with the darker second color in mind
             suggestedName = preset.unitName;
@@ -683,18 +687,17 @@ public class Workshop : MonoBehaviour
     }
 
     /// <summary>
-    /// Load from gallery button: puts the next gallery drawing not used this game on the canvas (from the first one, wraps around) and enters its name
+    /// Load from gallery button: puts a random gallery drawing not used this game on the canvas (not the one already loaded) and enters its name
     /// </summary>
     public void LoadNextGalleryPreset()
     {
         AudioManager.instance.PlaySFX("ButtonSFX");
 
         List<UnitPreset> options = CanvasGalleryOptions();
+        if (options.Count > 1) options.Remove(loadedGalleryPreset);
         if (options.Count == 0) { Animations.instance.ShakeAnim(randomPresetButton, 5f, 1f); return; }
 
-        // nothing loaded yet = -1, so it starts from the first one
-        int next = (options.IndexOf(loadedGalleryPreset) + 1) % options.Count;
-        loadedGalleryPreset = options[next];
+        loadedGalleryPreset = options[Random.Range(0, options.Count)];
         drawingCanvas.LoadLayers(loadedGalleryPreset.sprite);
 
         nameInput.text = loadedGalleryPreset.unitName;

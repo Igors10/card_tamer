@@ -435,11 +435,16 @@ Starting card draft (CommandType.DraftPick: index = card in the pool)
   know them.
   Own picks go straight into the local hand as empty cards (not sent), the
   drawing replaces their data. Nothing about them is sent until Ready:
-  ReadyButton -> Workshop.GiveDraftCards -> CreateCard for each card in
+  ReadyButton -> Workshop.DraftReadyPressed -> CreateCard for each card in
   hand order, then Ready. A card loaded with the gallery button under it is
   sent like a drawing (the gallery preset's layer textures). So before Ready the other game shows an empty hand
   for this player (no state change happens in between, the desync check is
   fine).
+  Quick start (WorkshopDraft.pickInTurns off, the current setting): no pool,
+  no DraftPick. Blank cards are drawn/named, the first Ready press is local
+  only (DraftReadyPressed returns true, nothing sent) and brings up 8 stickers
+  rolled with the local Random (not synced, the cards carry their sticker).
+  Hand cards are made on the second Ready, then CreateCard x4 + Ready as above.
 
 Old commands (PlayCard, ChooseTarget) belong to the old lane rules and
   aren't sent anymore.
