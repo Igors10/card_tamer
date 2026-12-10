@@ -9,6 +9,7 @@ public class HoverGlow : MonoBehaviour, IPointerEnterHandler, IPointerExitHandle
 {
     [SerializeField] Image glow;
     bool hoverable = true;
+    bool held; // stays lit without the hover (a name being typed)
 
     void Awake()
     {
@@ -22,12 +23,25 @@ public class HoverGlow : MonoBehaviour, IPointerEnterHandler, IPointerExitHandle
     public void SetHoverable(bool on)
     {
         hoverable = on;
-        if (!on) glow.enabled = false;
+        if (!on) { held = false; glow.enabled = false; }
+    }
+
+    /// <summary>
+    /// On = lit until it's let go, hovered or not
+    /// </summary>
+    public void SetHeld(bool on)
+    {
+        held = on && hoverable;
+        glow.enabled = held;
     }
 
     public void OnPointerEnter(PointerEventData eventData) => glow.enabled = hoverable;
 
-    public void OnPointerExit(PointerEventData eventData) => glow.enabled = false;
+    public void OnPointerExit(PointerEventData eventData) => glow.enabled = held;
 
-    void OnDisable() => glow.enabled = false;
+    void OnDisable()
+    {
+        held = false;
+        glow.enabled = false;
+    }
 }

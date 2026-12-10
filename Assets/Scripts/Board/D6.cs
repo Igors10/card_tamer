@@ -11,7 +11,6 @@ public class D6 : MonoBehaviour
     [SerializeField] Unit unit;
     [SerializeField] Image sprite;
     [SerializeField] Sprite[] diceFaces;
-    [SerializeField] GameObject glow;
 
     [Header("rolling")]
     bool rolling = false;
@@ -267,8 +266,6 @@ public class D6 : MonoBehaviour
     /// </summary>
     public void DisableDie()
     {
-        Glow(false);
-
         // the landing squash might still be playing, so the die has to come back in the resting state
         if (restScale != Vector3.zero) transform.localScale = restScale;
         gameObject.SetActive(false);
@@ -316,15 +313,6 @@ public class D6 : MonoBehaviour
 
         DisableDie();
         group.alpha = 1; // back to normal for the next roll
-    }
-
-    /// <summary>
-    /// Enables and disables glow around die
-    /// </summary>
-    /// <param name="glowOn"></param>
-    public void Glow(bool glowOn)
-    {
-        glow.SetActive(glowOn);
     }
 
     /*

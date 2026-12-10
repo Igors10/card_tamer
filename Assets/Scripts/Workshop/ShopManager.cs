@@ -5,30 +5,33 @@ using UnityEngine.UI;
 using System.Collections.Generic;
 using System.Collections;
 using System.Linq;
-using System.Data;
-using Unity.VisualScripting;
-using System.Diagnostics.CodeAnalysis;
 
+/// <summary>
+/// Workshop shop: the hand is shown in card slots (basic cards left to right, the special card in its own slot).
+/// Empty slots are clicked to make a new card, stickers on the right are dragged onto the cards
+/// </summary>
 public class ShopManager : MonoBehaviour
 {
     [Header("refs")]
-    [SerializeField] Button[] buttons; // 0- up star; 1- draw card; 2- discard card; 3- draw special
-    [SerializeField] PriceTag[] priceTags; // same order as the buttons
-    [SerializeField] ShopSticker[] stickerOffers; // random stickers for sale, new ones every round
-    [SerializeField] Button stickerRefreshButton; // swaps all offered stickers for new ones
-    [SerializeField] PriceTag stickerRefreshPriceTag;
+    [SerializeField] GameObject shopContents; // slots and stickers, shown once the intro text and the stars are done
+    [SerializeField] ShopCardSlot[] cardSlots; // basic cards, filled left to right
+    [SerializeField] ShopCardSlot specialSlot;
+    [SerializeField] WorkshopOption slotCardPrefab; // how a hand card looks in a slot
+    [SerializeField] DraftSticker[] stickerOffers; // random stickers for sale, new ones every round, a bought one is replaced right away
+    [SerializeField] DraftSticker stickerPrefab;
+    [SerializeField] TextMeshProUGUI stickerLabel; // "(1 free)" is added while the player has a free sticker
+    [SerializeField] Color freeStickerTextColor = new Color(0.55f, 0.75f, 0.52f);
+    string stickerLabelText;
     [SerializeField] TextMeshProUGUI nextStarAmountText;
     [SerializeField] Player player;
-    [SerializeField] Workshop workshop;
 
     [Header("prices")]
     public int drawCardPrice;
     public int drawSpecialPrice = 4;
     public int stickerPrice = 2;
     [SerializeField] int freeStickers = 1; // the first sticker purchases of every round are free (for the bot too)
-    public int stickerRefreshPrice = 1;
+    public int stickerRefreshPrice = 1; // the bot still refreshes its offers
     public int discardReward;
-    // upgrade price is current max star amount + 1
 
     [Header("shop stars")]
     public int shopStarsAfterBattle;
@@ -37,26 +40,36 @@ public class ShopManager : MonoBehaviour
     [SerializeField] Color deadUnitsStarColor;
     [SerializeField] GameObject starsObj;
     [SerializeField] float starSpacing;
+    [SerializeField] float starRowSpacing = 90f; // too many stars for one row: the next row goes below
+    [SerializeField] float starEdgeMargin = 20f; // space kept free next to the cards and the right edge of the screen
     [SerializeField] float starAppearIntervals;
     List<Image> shopStars = new List<Image>();
     [HideInInspector] public bool skipStarAppearance = false;
-    // you stopped here - make stars appear
 
-    bool starsAlreadyUpgraded;
     [HideInInspector] public bool cardDisarded = false;
     bool stickersOffered; // this round's stickers are already rolled
-    bool shopLoaded; // buttons are shown after the intro text and the stars
+    bool shopLoaded; // the shop is shown after the intro text and the stars
+    Vector3[] offerPositions; // where each sticker offer sits (a new sticker appears there)
+    Vector3[] offerScales;
+
+    private void Awake()
+    {
+        offerPositions = stickerOffers.Select(offer => offer.transform.localPosition).ToArray();
+        offerScales = stickerOffers.Select(offer => offer.transform.localScale).ToArray();
+        stickerLabelText = stickerLabel.text.Replace("(1 free)", "").TrimEnd(); // the free part is added by Refresh
+        spendTextStart = spendText.transform.localPosition;
+    }
 
     private void Start()
     {
-        // adding functionality to buttons
-        if (buttons[0] != null) buttons[0].onClick.AddListener(() => UpgradeStars(player)); // star upgrade button isn't in the shop right now
-        buttons[1].onClick.AddListener(() => DrawCard(player));
-        buttons[2].onClick.AddListener(() => DiscardCard(player));
-        buttons[3].onClick.AddListener(() => DrawSpecial(player));
-        foreach (ShopSticker offer in stickerOffers) offer.Button.onClick.AddListener(() => BuySticker(player, offer));
-        stickerRefreshButton.onClick.AddListener(() => RefreshStickers(player));
-        stickerRefreshButton.onClick.AddListener(() => Animations.instance.PopAnim(stickerRefreshButton.gameObject, 0.15f, -0.15f));
+        foreach (ShopCardSlot slot in cardSlots)
+        {
+            ShopCardSlot thisSlot = slot;
+            slot.clicked = () => BuyCard(thisSlot, false);
+            slot.stickerDropped = sticker => BuySticker(thisSlot, sticker);
+        }
+        specialSlot.clicked = () => BuyCard(specialSlot, true);
+        specialSlot.stickerDropped = sticker => BuySticker(specialSlot, sticker);
     }
 
     private void OnEnable()
@@ -72,83 +85,62 @@ public class ShopManager : MonoBehaviour
 
         StartCoroutine(CreateShopStars());
 
-        // if no card was discarded enable auto discard
-        //StartCoroutine(GameManager.instance.discardManager.StartDiscardSequence(GameManager.instance.player, true));
-
         Refresh();
-    }
-
-    private void OnDisable()
-    {
-        DiscardSpendStars();
     }
 
     public void ResetShopValues()
     {
         skipStarAppearance = false;
-        starsAlreadyUpgraded = false;
         cardDisarded = false;
         stickersOffered = false;
     }
 
     public void Refresh(bool onlyRefreshStars = false)
     {
-        // refreshing shopStars
+        // refreshing shopStars: centered rows around the spawn point, wrapping before the cards or the edge of the screen
+        int perRow = StarsPerRow();
         for (int i = 0; i < shopStars.Count; i++)
         {
-            // star position
-            float starX = starSpacing * (i - (shopStars.Count - 1) / 2f);
-            shopStars[i].transform.localPosition = new Vector2(starX, 0f);
+            int row = i / perRow;
+            int inRow = Mathf.Min(perRow, shopStars.Count - row * perRow);
+            float starX = starSpacing * (i % perRow - (inRow - 1) / 2f);
+            shopStars[i].transform.localPosition = new Vector2(starX, -row * starRowSpacing);
         }
 
         if (onlyRefreshStars) return;
 
-        // with a full hand the draw card button is swapped for discarding a card for a star
+        shopContents.SetActive(shopLoaded);
         bool handFull = player.cardsInHand.Count >= GameManager.instance.maxHandSize;
 
-        // refreshing draw card button
-        CheckButtonAvailability(1, drawCardPrice);
-        buttons[1].gameObject.SetActive(shopLoaded && !handFull);
-
-        // refreshing draw special button (only one special card per player)
-        CheckButtonAvailability(3, drawSpecialPrice);
-        if (player.HasSpecialCard()) buttons[3].interactable = false;
-
-        // refreshing discard button (only shown with a full hand, its tag shows the reward)
-        priceTags[2].SetPrice(discardReward);
-        buttons[2].gameObject.SetActive(shopLoaded && handFull);
-        buttons[2].interactable = player.cardsInHand.Count > 1;
-
-        // refreshing the offered stickers (free ones cost 0, they need a card with room for another sticker)
-        int stickerPriceNow = StickerPriceFor(player);
-        bool cardHasRoom = player.cardsInHand.Exists(card => card.cardData.CanAddSticker);
-        foreach (ShopSticker offer in stickerOffers)
+        // basic cards left to right, then the empty slots
+        List<Card> basicCards = player.cardsInHand.FindAll(card => !card.cardData.IsSpecial);
+        bool cardAffordable = drawCardPrice <= player.shopStars;
+        for (int i = 0; i < cardSlots.Length; i++)
         {
-            offer.gameObject.SetActive(shopLoaded && offer.Offered != null);
-            bool affordable = stickerPriceNow <= player.shopStars;
-            offer.PriceTag.SetPrice(stickerPriceNow, affordable);
-            offer.SetDimmed(!affordable);
-            offer.Button.interactable = affordable && cardHasRoom;
+            Card card = (i < basicCards.Count) ? basicCards[i] : null;
+            cardSlots[i].Show(card, slotCardPrefab, drawCardPrice, cardAffordable, cardAffordable && !handFull);
         }
 
-        // refreshing the sticker refresh button
-        stickerRefreshButton.gameObject.SetActive(shopLoaded);
-        bool canRefresh = stickerRefreshPrice <= player.shopStars;
-        stickerRefreshPriceTag.SetPrice(stickerRefreshPrice, canRefresh);
-        stickerRefreshButton.interactable = canRefresh;
+        // only one special card per player
+        bool specialAffordable = drawSpecialPrice <= player.shopStars;
+        specialSlot.Show(player.cardsInHand.Find(card => card.cardData.IsSpecial), slotCardPrefab, drawSpecialPrice, specialAffordable, specialAffordable && !handFull);
+
+        // the offered stickers (free ones cost 0)
+        int stickerPriceNow = StickerPriceFor(player);
+        int freeLeft = freeStickers - player.freeStickersUsed;
+        stickerLabel.text = (freeLeft > 0) ? $"{stickerLabelText} <color=#{ColorUtility.ToHtmlStringRGB(freeStickerTextColor)}>({freeLeft} free)</color>" : stickerLabelText;
+        bool stickerAffordable = stickerPriceNow <= player.shopStars;
+        foreach (DraftSticker offer in stickerOffers)
+        {
+            ShopSticker shopSticker = offer.GetComponent<ShopSticker>();
+            shopSticker.PriceTag.gameObject.SetActive(!offer.Dragging); // hidden while it's carried
+            shopSticker.PriceTag.SetPrice(stickerPriceNow, stickerAffordable);
+            shopSticker.SetDimmed(!stickerAffordable);
+        }
     }
 
-    // SHOP BUTTONS
+    // SHOP SLOTS
     // ===============
-    void CheckButtonAvailability(int buttonID, int price)
-    {
-        // checking if player has enough stars
-        bool available = price <= player.shopStars;
-
-        // disabling the button if player doesnt have enough
-        buttons[buttonID].interactable = available;
-        priceTags[buttonID].SetPrice(price, available);
-    }
 
     void Pay(Player playerToPay, int price)
     {
@@ -156,10 +148,18 @@ public class ShopManager : MonoBehaviour
         if (playerToPay.shopStars < 0) playerToPay.shopStars = 0;
         Debug.Log("ShopManager: player pays " + price + " stars; player has " + playerToPay.shopStars + " stars left");
 
+        // a "-price" slowly rises from the counter
+        if (price > 0)
+        {
+            AudioManager.instance.PlaySFX("CashSFX");
+            if (spendRoutine != null) StopCoroutine(spendRoutine);
+            spendText.transform.localPosition = spendTextStart;
+            spendRoutine = StartCoroutine(SpendText(price));
+        }
         for (int i = 0; i < price; i++)
         {
             if (shopStars.Count < 1) break;
-            Image nextShopStar = shopStars[0]; 
+            Image nextShopStar = shopStars[0];
             shopStars.Remove(nextShopStar);
             Destroy(nextShopStar.gameObject);
         }
@@ -167,37 +167,82 @@ public class ShopManager : MonoBehaviour
         Refresh();
     }
 
-    void UpgradeStars(Player playerToUpgrade)
-    {
-        // Upgrading stars
-        playerToUpgrade.maxStars += 1;
-        playerToUpgrade.currentStars = playerToUpgrade.maxStars;
-        playerToUpgrade.playerUI.Refresh();
-        starsAlreadyUpgraded = true;
+    // SPENDING FEEDBACK
+    // ==================
 
-        // Paying
-        Pay(playerToUpgrade, playerToUpgrade.maxStars); // price was the old max + 1
+    [Header("spending")]
+    [SerializeField] CanvasGroup spendText; // "-2" with a star, inactive until stars are spent
+    [SerializeField] TextMeshProUGUI spendTextLabel;
+    [SerializeField] float spendTextRise = 40f;
+    [SerializeField] float spendTextTime = 2.2f; // rises at an even, slow speed and fades out the whole time
+    [SerializeField] float cardMakingDelay = 0.45f; // card bought: the card making screen opens after this
+    Vector3 spendTextStart;
+    Coroutine spendRoutine;
+
+    /// <summary>
+    /// "-2" with a star next to it slowly rises from where it's placed in the scene and fades out
+    /// </summary>
+    IEnumerator SpendText(int price)
+    {
+        Transform rt = spendText.transform;
+        spendTextLabel.text = "-" + price;
+        spendText.gameObject.SetActive(true);
+        Vector3 endPos = spendTextStart + Vector3.up * spendTextRise;
+
+        float t = 0;
+        while (t < spendTextTime)
+        {
+            t += Time.deltaTime;
+            float clampedT = Mathf.Clamp01(t / spendTextTime);
+            rt.localPosition = Vector3.Lerp(spendTextStart, endPos, clampedT);
+            spendText.alpha = 1 - clampedT;
+            yield return null;
+        }
+        HideSpendText();
     }
 
-    void DrawCard(Player playerToGetCard)
+    void HideSpendText()
     {
-        GameManager.instance.managerUI.workshop.AbilityOptions();
-        
-        // Paying
-        Pay(playerToGetCard, drawCardPrice);
+        spendRoutine = null;
+        spendText.transform.localPosition = spendTextStart;
+        spendText.gameObject.SetActive(false);
     }
 
-    void DrawSpecial(Player playerToGetSpecial)
+    void OnDisable()
     {
-        if (playerToGetSpecial.HasSpecialCard()) return;
+        openingCardMaking = false;
+        HideSpendText();
+    }
 
-        GameManager.instance.managerUI.workshop.AbilityOptions(true);
+    /// <summary>
+    /// Empty slot clicked: paid, then a new card is made on the card making screen (one empty card, 3 stickers to pick from)
+    /// </summary>
+    void BuyCard(ShopCardSlot slot, bool special)
+    {
+        int price = special ? drawSpecialPrice : drawCardPrice;
+        bool handFull = player.cardsInHand.Count >= GameManager.instance.maxHandSize;
+        if (openingCardMaking) return;
+        if (!shopLoaded || price > player.shopStars || handFull || (special && player.HasSpecialCard()))
+        {
+            slot.Shake();
+            return;
+        }
 
-        // Paying
-        Pay(playerToGetSpecial, drawSpecialPrice);
+        Pay(player, price);
+        StartCoroutine(OpenCardMaking(special));
+    }
+
+    bool openingCardMaking; // a card was bought, the shop waits a moment so the spending can be seen (nothing else can be bought meanwhile)
+
+    IEnumerator OpenCardMaking(bool special)
+    {
+        openingCardMaking = true;
+        yield return new WaitForSeconds(cardMakingDelay);
+        openingCardMaking = false;
+        GameManager.instance.managerUI.workshop.StartShopCard(special);
 
         // Rat explaining special cards
-        if (RatSmart.instance.specialExplained == false)
+        if (special && RatSmart.instance.specialExplained == false)
         {
             RatSmart.instance.StartCoroutine(RatSmart.instance.PlayDialogue("SpecialDial")); // on the rat, the shop is hidden by now
             RatSmart.instance.specialExplained = true;
@@ -220,16 +265,55 @@ public class ShopManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Offered sticker clicked: it's paid and leaves the shop, then the player clicks a card in hand to put it on
+    /// Offered sticker dropped on a slot's card: it's paid and goes on the card, a new sticker appears in its place
     /// </summary>
-    void BuySticker(Player playerToGetSticker, ShopSticker offer)
+    void BuySticker(ShopCardSlot slot, DraftSticker dropped)
     {
-        Sticker sticker = offer.Offered;
-        if (sticker == null) return;
+        int offerIndex = Array.IndexOf(stickerOffers, dropped);
+        Card card = slot.HandCard;
+        if (offerIndex < 0 || card == null || openingCardMaking) return;
+        if (!card.cardData.CanAddSticker || StickerPriceFor(player) > player.shopStars)
+        {
+            slot.Shake();
+            return;
+        }
 
-        offer.Show(null);
-        Pay(playerToGetSticker, TakeStickerPrice(playerToGetSticker));
-        GameManager.instance.managerUI.workshop.ChooseCardForSticker(sticker);
+        Sticker sticker = dropped.Sticker;
+        Pay(player, TakeStickerPrice(player));
+
+        // online the other game puts the same sticker on the same card
+        if (!GameManager.instance.playerConfig.offlineMatch) MatchNetwork.instance.SendAddSticker(player.cardsInHand.IndexOf(card), sticker);
+        card.AddSticker(sticker);
+        AudioManager.instance.PlaySFX("CardPlaySFX");
+
+        // a new sticker in the same spot
+        dropped.SetOnCard(true);
+        Destroy(dropped.gameObject);
+        stickerOffers[offerIndex] = CreateOffer(offerIndex, RollNewOffer());
+        Animations.instance.PopAnim(stickerOffers[offerIndex].gameObject, 0.3f, 0.15f);
+
+        Refresh();
+        slot.PlayStickerAdded();
+    }
+
+    DraftSticker CreateOffer(int index, Sticker sticker)
+    {
+        DraftSticker offer = Instantiate(stickerPrefab, offerPositions[index], Quaternion.identity, stickerOffers[index].transform.parent);
+        offer.transform.SetSiblingIndex(stickerOffers[index].transform.GetSiblingIndex());
+        offer.transform.localScale = offerScales[index];
+        offer.Init(sticker, offerPositions[index]);
+        return offer;
+    }
+
+    /// <summary>
+    /// Random basic sticker, different from the ones still offered while the pool has enough
+    /// </summary>
+    Sticker RollNewOffer()
+    {
+        CardGenerator generator = GameManager.instance.cardGenerator;
+        Sticker sticker = generator.PickRandomSticker("basic");
+        for (int tries = 0; tries < 20 && stickerOffers.Any(offer => offer != null && offer.Sticker != null && offer.Sticker.ability == sticker.ability); tries++) sticker = generator.PickRandomSticker("basic");
+        return sticker;
     }
 
     /// <summary>
@@ -238,7 +322,7 @@ public class ShopManager : MonoBehaviour
     void RollStickers()
     {
         List<Sticker> stickers = RollStickerOffers();
-        for (int i = 0; i < stickerOffers.Length; i++) stickerOffers[i].Show(stickers[i]);
+        for (int i = 0; i < stickerOffers.Length; i++) stickerOffers[i].Init(stickers[i], offerPositions[i]);
     }
 
     /// <summary>
@@ -257,19 +341,6 @@ public class ShopManager : MonoBehaviour
         return stickers;
     }
 
-    void RefreshStickers(Player playerToPay)
-    {
-        RollStickers();
-        //foreach (ShopSticker offer in stickerOffers) Animations.instance.PopAnim(offer.gameObject, 0.3f, 0.15f);
-        AudioManager.instance.PlaySFX("RerollSFX");
-        Pay(playerToPay, stickerRefreshPrice);
-    }
-
-    void DiscardCard(Player playerToDiscard)
-    {
-        StartCoroutine(GameManager.instance.discardManager.StartDiscardSequence(playerToDiscard));
-    }
-
     // SHOP STARS (MONEY)
     // ==================
 
@@ -283,14 +354,9 @@ public class ShopManager : MonoBehaviour
         // if stars were already created don't make more
         if (skipStarAppearance) yield break;
 
-        // disabling buttons before workshop fully loaded
+        // the shop is hidden before the workshop fully loaded
         shopLoaded = false;
-        for (int a = 0; a < buttons.Count(); a++)
-        {
-            if (buttons[a] != null) buttons[a].gameObject.SetActive(false);
-        }
-        foreach (ShopSticker offer in stickerOffers) offer.gameObject.SetActive(false);
-        stickerRefreshButton.gameObject.SetActive(false);
+        shopContents.SetActive(false);
 
         // pause while intro text is on the screen
         while (GameManager.instance.managerUI.stateTransitionObj.activeSelf)
@@ -298,15 +364,7 @@ public class ShopManager : MonoBehaviour
             yield return null;
         }
 
-        // enabling buttons back (draw card / discard, sticker offers and their refresh button are shown by Refresh)
         shopLoaded = true;
-        for (int a = 0; a < buttons.Count(); a++)
-        {
-            if (a == 0) continue; // skip the star button (temp solution)
-            if (a == 1 || a == 2) continue;
-
-            buttons[a].gameObject.SetActive(true);
-        }
         Refresh();
 
         // calculating player's shop stars
@@ -314,12 +372,12 @@ public class ShopManager : MonoBehaviour
         //player.shopStars += newStars;
 
         Debug.Log("ShopManager: Player has " + player.shopStars + " shop stars");
-        
+
         for (int i = 0; i < newStars; i++)
         {
             AddShopStar();
 
-            if (skipStarAppearance) starAppearIntervals = 0.05f; 
+            if (skipStarAppearance) starAppearIntervals = 0.05f;
             yield return new WaitForSeconds(starAppearIntervals);
         }
 
@@ -355,6 +413,31 @@ public class ShopManager : MonoBehaviour
         Refresh();
     }
 
+    /// <summary>
+    /// How many stars fit in a row: the row is centered on the spawn point, so it gets the smaller of
+    /// the room to the card slots on the left and to the right edge of the screen
+    /// </summary>
+    int StarsPerRow()
+    {
+        RectTransform screen = (RectTransform)GetComponentInParent<Canvas>().rootCanvas.transform;
+        Transform stars = starsObj.transform;
+        float center = screen.InverseTransformPoint(stars.position).x;
+
+        float cardsRight = float.MinValue;
+        Vector3[] corners = new Vector3[4];
+        foreach (ShopCardSlot slot in cardSlots.Append(specialSlot))
+        {
+            slot.CardSpot.GetWorldCorners(corners);
+            cardsRight = Mathf.Max(cardsRight, screen.InverseTransformPoint(corners[2]).x);
+        }
+
+        // star sizes in screen canvas units
+        float toScreen = stars.lossyScale.x / screen.lossyScale.x;
+        float starHalfWidth = ((RectTransform)shopStarPrefab.transform).rect.width / 2f * toScreen;
+        float halfRoom = Mathf.Min(center - cardsRight, screen.rect.xMax - center) - starHalfWidth - starEdgeMargin;
+        return Mathf.Max(1, Mathf.FloorToInt(halfRoom * 2f / (starSpacing * toScreen)) + 1);
+    }
+
     // used by effects that fly a star into the counter before adding it
     public Sprite ShopStarSprite => shopStarPrefab.GetComponent<Image>().sprite;
     public Color ShopStarColor => starColor;
@@ -378,25 +461,7 @@ public class ShopManager : MonoBehaviour
         // playing sound effect
         AudioManager.instance.PlaySFX("ShopStarSFX");
 
-        Refresh(true);
-    }
-
-    /// <summary>
-    ///  Removes all stars that were spend
-    /// </summary>
-    void DiscardSpendStars()
-    {
-        /*
-        List<Image> shopStarsToRemove = new List<Image>();
-        foreach (Image shopStar in shopStars.Where(r => r.color.a < 1))
-        {
-            shopStarsToRemove.Add(shopStar);
-        }
-
-        for (int i = 0; i < shopStarsToRemove.Count; i++)
-        {
-            shopStars.Remove(shopStarsToRemove[i]);
-            Destroy(shopStarsToRemove[i]);
-        }*/
+        // prices can turn affordable
+        Refresh();
     }
 }

@@ -579,8 +579,9 @@ Workshop results (PickColor, CreateCard, DiscardFromHand, AddSticker)
   - PickColor: not sent anymore, colors are picked in the lobby. Online the
     workshop skips its color select (Workshop.Start / PlayWelcomeDialogue),
     Player.InitPlayer takes the remote color from GameData.seatColors.
-  - CreateCard: Workshop.CreateNewCard, sent before CardGenerator.CreateCard
-    (starting cards: WorkshopDraft.GiveCards on Ready, see the draft above).
+  - CreateCard: WorkshopDraft.GiveCards (starting cards on Ready, and shop
+    cards: an empty shop slot opens the same screen with one card + 3
+    stickers). Old path Workshop.CreateNewCard isn't reached anymore.
       ability  base sticker by asset name -> CardGenerator.GetAbilityByName,
                plus its side (onRight)
       art      drawing: both layers as PNG bytes (256x256, a few KB;
@@ -595,8 +596,8 @@ Workshop results (PickColor, CreateCard, DiscardFromHand, AddSticker)
     "destroy for a coin", not the random discard after battle). Sends the
     card's index in cardsInHand, other game calls DestroyCard on it (counts
     as a dead unit there too).
-  - AddSticker: Workshop.TryPutSticker (shop "Add sticker", then a card in
-    hand is clicked). Sends the card's index in cardsInHand + sticker asset
+  - AddSticker: ShopManager.BuySticker (a shop sticker dropped on a card in a
+    shop slot). Sends the card's index in cardsInHand + sticker asset
     name + side, other game calls Card.AddSticker on it.
   Hand order matters: indexes only work because both games add/remove the
   same cards in the same order.

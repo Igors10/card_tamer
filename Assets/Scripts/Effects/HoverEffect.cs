@@ -10,6 +10,7 @@ public class HoverEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
     [SerializeField] bool inGame = true;
     [SerializeField] float sizeMod = 1.1f; // 1 = no scaling on hover
     [SerializeField] float clickPopStrength = -0.25f;
+    public bool popOnClick = true;
     Vector3 defaultScale;
     Vector3 highlightedScale;
     float defaultAlpha = 0f;
@@ -39,7 +40,7 @@ public class HoverEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        ClickJuiceEffect();
+        if (popOnClick) ClickJuiceEffect();
     }
 
     void OnHover(bool mouseOver)

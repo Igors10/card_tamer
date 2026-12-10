@@ -79,6 +79,12 @@ MonoBehaviour:
   loseScaleMod: 0.8
   loseShakeIntensity: 6
   damageParticleOffset: 40
+  damageWindupTime: 0.12
+  damageWindupDistance: 35
+  damageSpin: 900
+  damageFlightScale: 1.4
+  damageTrailInterval: 0.025
+  damageTrailFadeTime: 0.25
 --- !u!1 &1754807856755937719
 GameObject:
   m_ObjectHideFlags: 0

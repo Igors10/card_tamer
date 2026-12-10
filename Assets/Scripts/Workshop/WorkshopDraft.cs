@@ -21,6 +21,7 @@ public class WorkshopDraft : MonoBehaviour
     [SerializeField] float stickerSpacing = 125f;
     [SerializeField] float stickerZigZag = 30f; // every other sticker is this much higher, the rest this much lower
     [SerializeField] Vector2 lastStickerOffset = new Vector2(22.5f, 94f); // moves the last sticker up, out from under the Ready button
+    [SerializeField] float stickerSlapTime = 0.45f; // the cards here are big, a slower slap looks as fast as the small shop cards' one
     [Header("pool")]
     [SerializeField] WorkshopOption optionPrefab;
     [SerializeField] Transform poolParent;
@@ -40,6 +41,8 @@ public class WorkshopDraft : MonoBehaviour
     [SerializeField] WorkshopOption drawSlotPrefab; // has a DraftSlotCard (name field + art button)
     [SerializeField] float drawSlotSpacing = 400f;
     [SerializeField] float drawSlotScale = 1.3f;
+    [SerializeField] float shopCardScale = 1.5f; // shop: the only card, bigger
+    [SerializeField] float shopCardOffsetY = 50f; // shop: the bigger card moves up, away from the stickers
 
     class PoolCard
     {
@@ -85,7 +88,12 @@ public class WorkshopDraft : MonoBehaviour
     /// Picking is going on (online the other player's picks wait until this game is drafting too)
     /// </summary>
     public bool IsDrafting { get; private set; }
-    public bool HasCardsToGive => drawSlots.Count > 0 && drawSlots.TrueForAll(slot => slot.Done && (!stickerStep || slot.sticker != null));
+    /// <summary>
+    /// Card bought in the shop: one empty card, then 3 stickers to pick from (works like the quick start)
+    /// </summary>
+    public bool MakingShopCard { get; private set; }
+    public bool MakingSpecialCard { get; private set; }
+    public bool HasCardsToGive =>drawSlots.Count > 0 && drawSlots.TrueForAll(slot => slot.Done && (!stickerStep || slot.sticker != null));
 
     /// <summary>
     /// From the drawing screen until the workshop is over (arranging), the hand is hidden
@@ -99,6 +107,8 @@ public class WorkshopDraft : MonoBehaviour
         GameManager gm = GameManager.instance;
 
         ClearDrawSlots();
+        MakingShopCard = false;
+        MakingSpecialCard = false;
         opponentPicks.Clear();
         opponentIcon.Clear();
         opponentIcon.gameObject.SetActive(pickInTurns);
@@ -192,12 +202,30 @@ public class WorkshopDraft : MonoBehaviour
     }
 
     /// <summary>
-    /// Ready on the quick start drawing screen: art and names are final, the sticker row comes up.
+    /// Shop: one blank card to draw and name, then Ready brings up 3 stickers (basic: the attack sticker + 2 random ones, special: 3 special ones)
+    /// </summary>
+    public void StartShopCard(Workshop owner, bool special)
+    {
+        workshop = owner;
+        ClearDrawSlots();
+        MakingShopCard = true;
+        MakingSpecialCard = special;
+        opponentIcon.gameObject.SetActive(false);
+        poolParent.gameObject.SetActive(false);
+        gameObject.SetActive(true);
+
+        drawSlots.Add(new DrawSlot());
+        drawScreenStateNr = GameManager.instance.stateNr;
+        ShowDrawSlots();
+    }
+
+    /// <summary>
+    /// Ready on the quick start (or shop card) drawing screen: art and names are final, the sticker row comes up.
     /// False = not the quick start or the stickers are already there (it's the real Ready)
     /// </summary>
     public bool TryStartStickerStep()
     {
-        if (pickInTurns || stickerStep) return false;
+        if ((pickInTurns && !MakingShopCard) || stickerStep) return false;
 
         stickerStep = true;
         AudioManager.instance.PlaySFX("ShopStarSFX");
@@ -212,22 +240,59 @@ public class WorkshopDraft : MonoBehaviour
     /// </summary>
     void BuildStickerRow()
     {
-        CardGenerator generator = GameManager.instance.cardGenerator;
-        AbilityObj defaultAbility = generator.PickRandomAbility("default");
-        List<AbilityObj> randomAbilities = new List<AbilityObj>();
-        int count = stickersPerGroup * 2;
+        List<Sticker> stickers = MakingShopCard ? ShopCardStickers() : QuickStartStickers();
+        int count = stickers.Count;
 
         stickerRow.gameObject.SetActive(true);
         stickerRow.SetAsLastSibling(); // dragged stickers go over the cards
+
+        // shop card: the middle sticker is right under the card
+        float rowCenterX = MakingShopCard ? stickerRow.InverseTransformPoint(drawSlots[0].option.transform.position).x : 0f;
         for (int i = 0; i < count; i++)
         {
-            Sticker sticker = (i < stickersPerGroup) ? generator.PickRandomSticker("default") : PickRandomSticker(defaultAbility, randomAbilities);
+            Sticker sticker = stickers[i];
             DraftSticker rowSticker = Instantiate(stickerPrefab, stickerRow);
-            Vector3 position = new Vector3((i - (count - 1) / 2f) * stickerSpacing, (i % 2 == 0) ? stickerZigZag : -stickerZigZag, 0);
-            if (i == count - 1) position += (Vector3)lastStickerOffset;
+            Vector3 position = new Vector3(rowCenterX + (i - (count - 1) / 2f) * stickerSpacing, (i % 2 == 0) ? stickerZigZag : -stickerZigZag, 0);
+            if (i == count - 1 && !MakingShopCard) position += (Vector3)lastStickerOffset;
             rowSticker.Init(sticker, position);
             rowStickers.Add(rowSticker);
         }
+    }
+
+    List<Sticker> QuickStartStickers()
+    {
+        CardGenerator generator = GameManager.instance.cardGenerator;
+        AbilityObj defaultAbility = generator.PickRandomAbility("default");
+        List<AbilityObj> randomAbilities = new List<AbilityObj>();
+        List<Sticker> stickers = new List<Sticker>();
+        for (int i = 0; i < stickersPerGroup * 2; i++)
+            stickers.Add((i < stickersPerGroup) ? generator.PickRandomSticker("default") : PickRandomSticker(defaultAbility, randomAbilities));
+        return stickers;
+    }
+
+    /// <summary>
+    /// Basic card: the attack sticker + 2 different random basic ones. Special card: 3 different special stickers
+    /// </summary>
+    List<Sticker> ShopCardStickers()
+    {
+        CardGenerator generator = GameManager.instance.cardGenerator;
+        List<Sticker> stickers = new List<Sticker>();
+        if (MakingSpecialCard)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                Sticker sticker = generator.PickRandomSticker("special");
+                for (int tries = 0; tries < 20 && stickers.Exists(other => other.ability == sticker.ability); tries++) sticker = generator.PickRandomSticker("special");
+                stickers.Add(sticker);
+            }
+            return stickers;
+        }
+
+        AbilityObj defaultAbility = generator.PickRandomAbility("default");
+        List<AbilityObj> randomAbilities = new List<AbilityObj>();
+        stickers.Add(generator.PickRandomSticker("default"));
+        for (int i = 0; i < 2; i++) stickers.Add(PickRandomSticker(defaultAbility, randomAbilities));
+        return stickers;
     }
 
     void ClearStickerRow()
@@ -261,6 +326,7 @@ public class WorkshopDraft : MonoBehaviour
 
         RefreshSlot(slot);
         ShowDrawSlots();
+        slot.option.card.SlapSticker(slot.option.card.cardData.stickers.Count - 1, stickerSlapTime);
     }
 
     void StartPickTurn()
@@ -421,8 +487,8 @@ public class WorkshopDraft : MonoBehaviour
             if (slot.option != null) continue;
 
             slot.option = Instantiate(drawSlotPrefab, drawSlotsParent);
-            slot.option.transform.localPosition = new Vector3((i - (drawSlots.Count - 1) / 2f) * drawSlotSpacing, 0, 0);
-            slot.option.transform.localScale = Vector3.one * drawSlotScale;
+            slot.option.transform.localPosition = new Vector3((i - (drawSlots.Count - 1) / 2f) * drawSlotSpacing, MakingShopCard ? shopCardOffsetY : 0, 0);
+            slot.option.transform.localScale = Vector3.one * (MakingShopCard ? shopCardScale : drawSlotScale);
             slot.option.workshop = workshop;
             slot.option.Show(slot.sticker, GameManager.instance.player, workshop.chosenSecondColor);
             slot.option.Clickable = false;
@@ -548,6 +614,8 @@ public class WorkshopDraft : MonoBehaviour
         }
 
         ClearDrawSlots();
+        MakingShopCard = false;
+        MakingSpecialCard = false;
         gameObject.SetActive(false);
     }
 }

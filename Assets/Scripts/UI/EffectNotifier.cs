@@ -5,7 +5,7 @@ using UnityEngine.UI;
 /// <summary>
 /// Pops up before a sticker of a card that isn't fighting triggers (Cheerer, Guard, Joker, Scout...):
 /// shows the sticker (the card itself is highlighted in its row, an opponent's face down card shows a question mark instead), stays a moment, then the effect plays.
-/// The local player's notifier appears where it's placed in the scene, the opponent's mirrored on the right.
+/// The local player's notifier appears where it's placed in the scene (above the card when it's in their hand), the opponent's mirrored on the right.
 /// A fighting card's own sticker pops up under its unit instead
 /// </summary>
 [RequireComponent(typeof(AutoFade))]
@@ -20,6 +20,9 @@ public class EffectNotifier : MonoBehaviour
     [Header("timing")]
     [SerializeField] float showTime = 0.8f; // on the screen this long before the effect triggers
     [SerializeField] float fadeOutTime = 0.3f;
+
+    [Header("card in the player's hand")]
+    [SerializeField] Vector2 aboveCardOffset = new Vector2(0f, 135f); // from the top of the card, the sticker sits right above it
 
     Vector3 playerPosition;
     bool playerPositionSaved;
@@ -50,6 +53,14 @@ public class EffectNotifier : MonoBehaviour
         // the opponent's one is mirrored to the top right, near their hand (the parent is centered on the screen)
         if (!playerPositionSaved) { playerPosition = transform.localPosition; playerPositionSaved = true; }
         transform.localPosition = (p == GameManager.instance.player) ? playerPosition : new Vector3(-playerPosition.x, -playerPosition.y, playerPosition.z);
+        // a card in the player's hand: right above that card
+        if (p == GameManager.instance.player && p.cardsInHand.Contains(owner))
+        {
+            Vector3[] corners = new Vector3[4];
+            ((RectTransform)owner.transform).GetWorldCorners(corners);
+            Vector3 cardTop = transform.parent.InverseTransformPoint((corners[1] + corners[2]) / 2f);
+            transform.localPosition = new Vector3(cardTop.x + aboveCardOffset.x, cardTop.y + aboveCardOffset.y, playerPosition.z);
+        }
 
         // the card with the sticker lifts up in its row too (not the opponent's face down one, that would give it away)
         if (highlightedCard != null) highlightedCard.HighlightCard(false);

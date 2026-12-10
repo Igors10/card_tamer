@@ -16,10 +16,11 @@ public class Ability : MonoBehaviour
     [SerializeField] TextMeshProUGUI effectDesc;
     [SerializeField] Image stickerBG; // tinted with the sticker's color
     [SerializeField] GameObject specialStar; // special stickers have a star behind them
-    [SerializeField] Image icon; // sticker icon on the left of the description
+    [SerializeField] StickerIcon icon; // sticker icon on the left of the description
     [SerializeField] GameObject glow; // lights up behind the strip while its effect triggers
     [SerializeField] float specialScale = 1.1f; // special stickers are a bit bigger
     [SerializeField] bool hideIcon; // only the text (the shop hover text, the icon is already shown next to it)
+    [SerializeField] float iconScale = 0.75f; // the icon is smaller than on its own, its background keeps the size
 
     [Header("power numbers in the description (+X and -X get an outline)")]
     [SerializeField] Color buffOutline = Color.white;
@@ -68,8 +69,7 @@ public class Ability : MonoBehaviour
         if (icon != null)
         {
             icon.gameObject.SetActive(abilityData.icon != null && !hideIcon);
-            icon.sprite = abilityData.icon;
-            icon.color = abilityData.IconColor;
+            icon.Show(abilityData);
         }
 
         if (!restScaleSaved) { restScale = transform.localScale; restScaleSaved = true; }
@@ -129,8 +129,8 @@ public class Ability : MonoBehaviour
         else if (icon != null)
         {
             float slotSize = Mathf.Min(height * 0.85f, 64f); // icon slot on the left, text starts after it
-            icon.rectTransform.sizeDelta = new Vector2(IconSize, IconSize);
-            icon.rectTransform.anchoredPosition = new Vector2(slotSize / 2f + 4f, 0f);
+            icon.SetSize(IconSize, iconScale);
+            icon.Rect.anchoredPosition = new Vector2(slotSize / 2f + 4f, 0f);
             effectDesc.rectTransform.offsetMin = new Vector2(slotSize + 8f, effectDesc.rectTransform.offsetMin.y);
         }
     }
@@ -163,8 +163,8 @@ public class Ability : MonoBehaviour
         ((RectTransform)transform).sizeDelta = new Vector2(IconSize, IconSize);
         if (icon != null)
         {
-            icon.rectTransform.sizeDelta = new Vector2(IconSize, IconSize);
-            icon.rectTransform.anchoredPosition = new Vector2(IconSize / 2f, 0f); // anchored to the left edge
+            icon.SetSize(IconSize, iconScale);
+            icon.Rect.anchoredPosition = new Vector2(IconSize / 2f, 0f); // anchored to the left edge
         }
     }
 

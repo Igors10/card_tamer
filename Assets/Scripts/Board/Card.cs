@@ -30,6 +30,8 @@ public class Card : MonoBehaviour
     [SerializeField] RectTransform rt;
     [SerializeField] UnitSprite cardSprite;
     [SerializeField] Image nameTag;
+    [SerializeField] Image cardOutline; // player's color, darker
+    [SerializeField, Range(0f, 1f)] float outlineDarken = 0.7f; // 1 = the player's color, 0 = black
     [SerializeField] TextMeshProUGUI nameText;    [SerializeField] GameObject cardVisual;
     [SerializeField] Image cardBackground;
     public OrderMarker orderMarker;
@@ -485,6 +487,7 @@ public class Card : MonoBehaviour
         // NAME
         nameText.text = cardData.name;
         nameTag.color = Colors.instance.BlendColor(player.playerColor, 0.5f);
+        if (cardOutline != null) cardOutline.color = Colors.instance.BlendColor(player.playerColor, outlineDarken, false);
 
         // SPRITE
         cardSprite.RefreshSprite(cardData.unitSprite, player.playerColor, cardData.secondaryColor);
@@ -607,8 +610,73 @@ public class Card : MonoBehaviour
         flipRoutine = null;
     }
 
+    // ====================
+    // Sticker slap
+    // ====================
+
+    [Header("sticker slap")]
+    [SerializeField] float slapTime = 0.25f;
+    [SerializeField] float slapStartScale = 1.7f;
+    [SerializeField] float slapStartAngle = 12f;
+    [SerializeField] float slapOvershoot = 0.15f;
+    [SerializeField] float stickerGlowHoldTime = 0.4f; // the card glows this long after a sticker went on, then fades out
+    [SerializeField] float stickerGlowFadeTime = 0.4f;
+    Coroutine slapRoutine;
+    Ability slapStrip; // put back right away if another sticker comes before it's done
+    Vector3 slapRestScale;
+    Quaternion slapRestRotation;
+
+    /// <summary>
+    /// Workshop: a sticker was just put on the card, its strip slaps on (starts big and tilted, snaps into place)
+    /// and the card glows for a moment
+    /// </summary>
+    public void SlapSticker(int stripIndex, float time = -1f)
+    {
+        StopSlap();
+        slapRoutine = StartCoroutine(SlapRoutine(abilities[stripIndex], time > 0 ? time : slapTime));
+        StartGlowFade();
+    }
+
+    IEnumerator SlapRoutine(Ability strip, float slapTime)
+    {
+        Transform t = strip.transform;
+        slapStrip = strip;
+        slapRestScale = t.localScale;
+        slapRestRotation = t.localRotation;
+
+        float time = 0;
+        while (time < slapTime)
+        {
+            time += Time.deltaTime;
+            float clampedT = Mathf.Clamp01(time / slapTime);
+            // shrinks fast from big, dips a little below its size, settles
+            float overshoot = Mathf.Sin(clampedT * Mathf.PI) * slapOvershoot * clampedT;
+            float size = Mathf.Lerp(slapStartScale, 1f, 1 - (1 - clampedT) * (1 - clampedT)) - overshoot;
+            t.localScale = slapRestScale * size;
+            t.localRotation = slapRestRotation * Quaternion.Euler(0, 0, Mathf.Lerp(slapStartAngle, 0f, clampedT));
+            yield return null;
+        }
+        t.localScale = slapRestScale;
+        t.localRotation = slapRestRotation;
+        slapStrip = null;
+        slapRoutine = null;
+    }
+
+    void StopSlap()
+    {
+        if (slapRoutine != null) StopCoroutine(slapRoutine);
+        slapRoutine = null;
+        if (slapStrip == null) return;
+        slapStrip.transform.localScale = slapRestScale;
+        slapStrip.transform.localRotation = slapRestRotation;
+        slapStrip = null;
+    }
+
     void OnDisable()
     {
+        StopSlap();
+        if (glowFadeRoutine != null) { StopGlowFade(); glowEffect.SetActive(false); }
+
         // a flip cut short (card hidden or destroyed) finishes instantly
         if (flipRoutine == null) return;
         flipRoutine = null;
@@ -811,7 +879,58 @@ public class Card : MonoBehaviour
     /// </summary>
     public void CardGlow(bool glowOn)
     {
+        // a sticker glow that's fading out finishes by itself, a new glow takes over from it
+        if (glowFadeRoutine != null)
+        {
+            if (!glowOn) return;
+            StopGlowFade();
+        }
         glowEffect.SetActive(glowOn);
+    }
+
+    Coroutine glowFadeRoutine;
+    Image glowImage;
+    float glowAlpha;
+
+    /// <summary>
+    /// Glow is on for a moment, then fades out (sticker added)
+    /// </summary>
+    IEnumerator GlowAndFade()
+    {
+        glowEffect.SetActive(true);
+        yield return new WaitForSeconds(stickerGlowHoldTime);
+
+        float t = 0;
+        while (t < stickerGlowFadeTime)
+        {
+            t += Time.deltaTime;
+            SetGlowAlpha(glowAlpha * (1 - Mathf.Clamp01(t / stickerGlowFadeTime)));
+            yield return null;
+        }
+        glowFadeRoutine = null;
+        glowEffect.SetActive(false);
+        SetGlowAlpha(glowAlpha);
+    }
+
+    void StartGlowFade()
+    {
+        if (glowImage == null) { glowImage = glowEffect.GetComponent<Image>(); glowAlpha = glowImage.color.a; }
+        StopGlowFade();
+        glowFadeRoutine = StartCoroutine(GlowAndFade());
+    }
+
+    void StopGlowFade()
+    {
+        if (glowFadeRoutine != null) StopCoroutine(glowFadeRoutine);
+        glowFadeRoutine = null;
+        if (glowImage != null) SetGlowAlpha(glowAlpha);
+    }
+
+    void SetGlowAlpha(float alpha)
+    {
+        Color color = glowImage.color;
+        color.a = alpha;
+        glowImage.color = color;
     }
 
     /// <summary>

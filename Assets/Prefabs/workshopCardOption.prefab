@@ -68,6 +68,7 @@ MonoBehaviour:
   inGame: 1
   sizeMod: 1
   clickPopStrength: -0.08
+  popOnClick: 1
 --- !u!1001 &5207747390757420655
 PrefabInstance:
   m_ObjectHideFlags: 0

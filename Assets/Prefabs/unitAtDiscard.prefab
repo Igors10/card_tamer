@@ -130,6 +130,8 @@ MonoBehaviour:
   image: {fileID: 0}
   inGame: 1
   sizeMod: 1.1
+  clickPopStrength: -0.25
+  popOnClick: 1
 --- !u!114 &1890201409686690723
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -245,6 +247,7 @@ MonoBehaviour:
   stayTime: 0.5
   fadeOutTime: 0.4
   allowSkipToFadeOut: 0
+  stayUntilFadeOut: 0
 --- !u!1001 &321055550982256436
 PrefabInstance:
   m_ObjectHideFlags: 0

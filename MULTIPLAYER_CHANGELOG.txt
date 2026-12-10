@@ -241,3 +241,11 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
     local only and shows the sticker row; second press sends CreateCard x4
     (cards carry their sticker) + Ready. Stickers use local Random.
   - Not tested with two players yet.
+
+2026-12-10  New shop (card slots)
+  - Shop cards are made on the draft screen (one card, 3 stickers): CreateCard
+    is sent from WorkshopDraft.GiveCards, like the quick start.
+  - Shop stickers are dragged onto a slot card: AddSticker is sent from
+    ShopManager.BuySticker (was Workshop.TryPutSticker). Same commands, no
+    new ones. Stickers rolled with local Random (cards carry them).
+  - Not tested with two players yet.

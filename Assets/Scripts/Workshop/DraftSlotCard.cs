@@ -34,6 +34,9 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
         artButton.onClick.AddListener(() => drawClicked?.Invoke());
         galleryButton.onClick.AddListener(() => galleryClicked?.Invoke());
         nameInput.onValueChanged.AddListener(text => nameChanged?.Invoke(text));
+        // the name tag stays lit while the name is typed
+        nameInput.onSelect.AddListener(_ => nameGlow.SetHeld(true));
+        nameInput.onDeselect.AddListener(_ => nameGlow.SetHeld(false));
     }
 
     public void SetName(string cardName) => nameInput.text = cardName;

@@ -20,6 +20,9 @@ public class DraftSticker : MonoBehaviour, IBeginDragHandler, IDragHandler, IEnd
     Vector3 restScale;
     Vector3 grabOffset;
     CanvasGroup group;
+    bool priceHidden; // the price tag was showing when the drag started
+    public bool Dragging => group != null && !group.blocksRaycasts;
+    PriceTag PriceTag => GetComponent<ShopSticker>().PriceTag;
 
     public void Init(Sticker sticker, Vector3 localPosition)
     {
@@ -76,6 +79,9 @@ public class DraftSticker : MonoBehaviour, IBeginDragHandler, IDragHandler, IEnd
         group.blocksRaycasts = false;
         transform.localScale = restScale * dragScale;
         transform.SetAsLastSibling();
+        // shop: the price is hidden while it's carried
+        priceHidden = PriceTag.gameObject.activeSelf;
+        PriceTag.gameObject.SetActive(false);
         grabOffset = transform.position - PointerWorldPosition(eventData);
         AudioManager.instance.PlaySFX("ButtonSFX");
     }
@@ -88,6 +94,8 @@ public class DraftSticker : MonoBehaviour, IBeginDragHandler, IDragHandler, IEnd
     public void OnEndDrag(PointerEventData eventData)
     {
         group.blocksRaycasts = true;
+        if (priceHidden) PriceTag.gameObject.SetActive(true);
+        priceHidden = false;
         StartCoroutine(SlideBack());
     }
 

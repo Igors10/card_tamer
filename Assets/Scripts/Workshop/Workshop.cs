@@ -45,9 +45,14 @@ public class Workshop : MonoBehaviour
     public bool MakingCard => canvasUI.activeInHierarchy;
 
     /// <summary>
-    /// Hand is hidden: making a card, or the starting cards are being drawn (until arranging)
+    /// Hand is hidden in the whole workshop (the shop shows the cards in its slots), it's only there during the round
     /// </summary>
-    public bool HandHidden => MakingCard || draft.HidesHand;
+    public bool HandHidden => MakingCard || draft.HidesHand || GameManager.instance.currentState == GameState.BUYING;
+
+    /// <summary>
+    /// The card making screen is used: starting cards, or a card bought in the shop
+    /// </summary>
+    bool DraftScreen => startingSequence || draft.MakingShopCard;
 
     [Header("refs")]
     Player player;
@@ -270,6 +275,17 @@ public class Workshop : MonoBehaviour
     /// </summary>
     public bool DraftReadyPressed()
     {
+        // card bought in the shop: the first press brings up the stickers, the second one puts the card in the hand and goes back to the shop
+        if (draft.MakingShopCard)
+        {
+            if (!draft.HasCardsToGive || draft.TryStartStickerStep()) return true;
+
+            draft.GiveCards();
+            cardCreationUI.SetActive(false);
+            ReturnToShop(); // the new card shows up in its slot
+            return true;
+        }
+
         if (!startingSequence || !draft.HasCardsToGive) return false;
         if (draft.TryStartStickerStep()) return true;
 
@@ -353,6 +369,22 @@ public class Workshop : MonoBehaviour
         // first time players have to listen to the welcome dialogue before picking (unlocked in WelcomeDialogue)
         EnableColorSelect(!GameData.FirstTimePlaying);
         workshopHintText.text = "Pick a color you like!";
+    }
+
+    /// <summary>
+    /// Shop slot bought: the card making screen with one empty card, then 3 stickers to pick from
+    /// (basic: the attack sticker + 2 random ones, special: 3 random special stickers)
+    /// </summary>
+    public void StartShopCard(bool special)
+    {
+        GameManager.instance.gameStateUI[(int)GameState.BUYING].SetActive(false);
+        GameManager.instance.readyButton.gameObject.SetActive(false);
+
+        cardCreationUI.SetActive(true);
+        abilitySelectUI.SetActive(false);
+        canvasUI.SetActive(false);
+        startingMinionCounter.gameObject.SetActive(false);
+        draft.StartShopCard(this, special);
     }
 
     public void AbilityOptions(bool drawSpecial = false)
@@ -502,7 +534,7 @@ public class Workshop : MonoBehaviour
         namingStep = naming;
         foreach (GameObject obj in drawStepObjects) obj.SetActive(!naming);
         foreach (GameObject obj in nameStepObjects) obj.SetActive(naming);
-        createButton.GetComponent<ReadyButton>().buttonText.text = naming ? createButtonText : (startingSequence ? doneDrawingText : nextButtonText);
+        createButton.GetComponent<ReadyButton>().buttonText.text = naming ? createButtonText : (DraftScreen ? doneDrawingText : nextButtonText);
         workshopHintText.text = naming ? "Name the card" : "Draw the card";
 
         if (naming) drawingCard.AssignCardData(generator.ConstructNewCard("", GetCanvasSprites(), chosenAbility, chosenSecondColor), player);
@@ -565,8 +597,8 @@ public class Workshop : MonoBehaviour
     {
         AudioManager.instance.PlaySFX("ButtonSFX");
 
-        // starting cards: only the drawing is made here, the name is typed on the draft screen
-        if (startingSequence) { FinishDraftDrawing(); return; }
+        // starting cards and shop cards: only the drawing is made here, the name is typed on the draft screen
+        if (DraftScreen) { FinishDraftDrawing(); return; }
 
         // drawing done: naming next (an empty canvas skips naming, it becomes a random premade card)
         if (!namingStep && !drawingCanvas.IsCanvasEmpty())
@@ -643,8 +675,9 @@ public class Workshop : MonoBehaviour
 
         if (drawingCanvas.IsCanvasEmpty())
         {
-            // (quick start cards are drawn before they have a sticker)
-            preset = (chosenAbility != null && chosenAbility.ability.isSpecial) ? GameManager.instance.cardDatabase.GetRandomSpecialPreset() : GameManager.instance.cardDatabase.GetRandomBasicPreset();
+            // (quick start and shop cards are drawn before they have a sticker)
+            bool special = (chosenAbility != null && chosenAbility.ability.isSpecial) || draft.MakingSpecialCard;
+            preset = special ?GameManager.instance.cardDatabase.GetRandomSpecialPreset() : GameManager.instance.cardDatabase.GetRandomBasicPreset();
             sprites = preset.sprite;
             artColor = Colors.instance.GetDarkenColor(player.playerColor); // presets are made with the darker second color in mind
             suggestedName = preset.unitName;

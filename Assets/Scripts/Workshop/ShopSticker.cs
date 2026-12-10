@@ -9,7 +9,8 @@ using UnityEngine.UI;
 public class ShopSticker : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] Button button;
-    [SerializeField] Image icon;
+    [SerializeField] StickerIcon icon;
+    [SerializeField] float iconSize = 82f;
     [SerializeField] Ability tooltip; // the whole sticker (colored paper and text), shown while hovered
     [SerializeField] PriceTag priceTag;
     [SerializeField] float stickerHeight = 54f;
@@ -35,8 +36,8 @@ public class ShopSticker : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
         icon.gameObject.SetActive(hasSticker);
         if (hasSticker)
         {
-            icon.sprite = sticker.ability.icon;
-            icon.color = sticker.ability.IconColor;
+            icon.Show(sticker.ability);
+            icon.SetSize(iconSize);
         }
 
         tooltip.InitSticker(sticker);

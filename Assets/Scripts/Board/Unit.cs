@@ -638,9 +638,6 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
             // rolling the die
             if (i + 1 == numberOfDice) yield return StartCoroutine(die.RollAnimation());
             else StartCoroutine(die.RollAnimation()); yield return new WaitForSeconds(0.5f);
-
-            // showing the result
-            die.Glow(true);
         }
 
         // waiting until all roll effects are resolved
@@ -696,7 +693,6 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
             yield return rolls[i];
         }
 
-        for (int i = 0; i < count; i++) dice[i].Glow(true);
         rollingPower = false;
     }
 
@@ -732,11 +728,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
         rollingPower = false;
 
         // the dice stay for a bit and fade away (the fight goes on meanwhile)
-        for (int i = 0; i < results.Length; i++)
-        {
-            dice[i].Glow(true);
-            dice[i].StartCoroutine(dice[i].FadeAway());
-        }
+        for (int i = 0; i < results.Length; i++) dice[i].StartCoroutine(dice[i].FadeAway());
     }
 
     /// <summary>
