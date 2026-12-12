@@ -15,6 +15,9 @@ public class DraftSticker : MonoBehaviour, IBeginDragHandler, IDragHandler, IEnd
     [SerializeField] AutoFade hoverPresenter; // stays until FadeOut
     bool presenterShown;
 
+    public System.Action dragStarted;
+    public System.Action droppedOff; // let go not on a card
+
     public Sticker Sticker { get; private set; }
     Vector3 restPosition;
     Vector3 restScale;
@@ -84,6 +87,7 @@ public class DraftSticker : MonoBehaviour, IBeginDragHandler, IDragHandler, IEnd
         PriceTag.gameObject.SetActive(false);
         grabOffset = transform.position - PointerWorldPosition(eventData);
         AudioManager.instance.PlaySFX("ButtonSFX");
+        dragStarted?.Invoke();
     }
 
     public void OnDrag(PointerEventData eventData) => transform.position = PointerWorldPosition(eventData) + grabOffset;
@@ -97,6 +101,7 @@ public class DraftSticker : MonoBehaviour, IBeginDragHandler, IDragHandler, IEnd
         if (priceHidden) PriceTag.gameObject.SetActive(true);
         priceHidden = false;
         StartCoroutine(SlideBack());
+        droppedOff?.Invoke();
     }
 
     IEnumerator SlideBack()

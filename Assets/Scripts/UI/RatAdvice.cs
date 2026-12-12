@@ -27,15 +27,19 @@ public class RatAdvice : MonoBehaviour
     [SerializeField] GameObject drawingAdviceObj;
     [SerializeField] TextMeshProUGUI adviceText;
 
-    string GetDrawingAdvice()
+    string GetDrawingAdvice() => "Drawing idea: " + RandomIdea();
+
+    /// <summary>
+    /// Random thing to draw, like "sleepy pirate frog" (the rat buddy says one too)
+    /// </summary>
+    public string RandomIdea()
     {
         string randomAdjective = adjectiveList[Random.Range(0, adjectiveList.Length)];
         string randomNoun = nounList[Random.Range(0, nounList.Length)];
         string randomPrefix = (Random.value < prefixChance) ? prefixeList[Random.Range(0, prefixeList.Length)] + " ": "";
         string randomEnding = (Random.value < endingChance) ? " " + endingList[Random.Range(0, endingList.Length)] : "";
 
-        string drawingAdvice = "Drawing idea: " + randomPrefix + randomAdjective + " " + randomNoun + randomEnding;
-        return drawingAdvice;
+        return randomPrefix + randomAdjective + " " + randomNoun + randomEnding;
     }
 
     public void NewAdvice()

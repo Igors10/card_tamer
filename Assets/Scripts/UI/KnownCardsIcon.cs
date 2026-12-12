@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 /// <summary>
 /// Card icon with how many opponent cards the player has seen revealed in fights, hovering it shows them.
@@ -13,8 +14,13 @@ public class KnownCardsIcon : MonoBehaviour, IPointerEnterHandler, IPointerExitH
     [SerializeField] TextMeshProUGUI countText;
     [SerializeField] GameObject cardList; // shown while hovered, the known cards go in here (HorizontalLayoutGroup)
     [SerializeField] Card cardPrefab;
+    [SerializeField] Image cardSpread; // tinted a lighter opponent color
+    [SerializeField] Image circle; // tinted a darker opponent color
+    [SerializeField, Range(0, 1)] float cardSpreadBlend = 0.8f; // 1 = pure opponent color, lower = whiter
+    [SerializeField, Range(0, 1)] float circleBlend = 0.85f; // 1 = pure opponent color, lower = blacker
     readonly List<Card> shownCards = new List<Card>();
     int shownCount = -1;
+    Color shownColor;
 
     void Update()
     {
@@ -28,6 +34,14 @@ public class KnownCardsIcon : MonoBehaviour, IPointerEnterHandler, IPointerExitH
         {
             shownCount = count;
             countText.text = count.ToString();
+        }
+
+        Color oppColor = gm.opponent.playerColor;
+        if (oppColor != shownColor)
+        {
+            shownColor = oppColor;
+            cardSpread.color = Colors.instance.BlendColor(oppColor, cardSpreadBlend);
+            circle.color = Colors.instance.BlendColor(oppColor, circleBlend, false);
         }
     }
 

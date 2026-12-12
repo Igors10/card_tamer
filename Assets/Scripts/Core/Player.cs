@@ -170,7 +170,7 @@ public class Player : MonoBehaviour
         if (GameManager.instance.currentState == GameState.BATTLING)
         {
             if (this != GameManager.instance.player) RatBuddy.instance.Comment("OpponentTurnCom");
-            else if (!RatBuddy.instance.WasShown("AttackHint")) RatBuddy.instance.Hint("AttackHint");
+            else if (!RatBuddy.instance.WasShown("AttackHint")) RatBuddy.instance.HintAt("AttackHint", null, null, GameManager.instance.handManager.hand.transform); // last line points at your hand
             else RatBuddy.instance.Comment("SecondTurnCom");
         }
 

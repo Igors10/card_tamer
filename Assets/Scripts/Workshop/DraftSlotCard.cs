@@ -41,6 +41,10 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
 
     public void SetName(string cardName) => nameInput.text = cardName;
 
+    // rat pointer targets
+    public Transform NameField => nameInput.transform;
+    public Transform GalleryButton => galleryButton.transform;
+
     /// <summary>
     /// Only there when the gallery has a drawing this card can switch to
     /// </summary>

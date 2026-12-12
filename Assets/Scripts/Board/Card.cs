@@ -40,6 +40,7 @@ public class Card : MonoBehaviour
     [FormerlySerializedAs("hiddenIcon")]
     [FormerlySerializedAs("revealedIcon")]
     [SerializeField] GameObject hiddenIcon; // your own face down field cards show this, so you know the opponent can't see them
+    public Transform HiddenIcon => hiddenIcon.transform; // rat pointer target
     [SerializeField] GameObject lockedIcon; // Lock: locked cards show this
     [SerializeField] Image guardedIcon; // Guard: a shield flashes over the card when a guard takes the attack for it
     [SerializeField] Image scoutedIcon; // Scout: flashes over the card it reveals

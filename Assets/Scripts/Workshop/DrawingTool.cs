@@ -32,6 +32,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     private Vector2Int lastPixelPos;
     [HideInInspector] public bool isDrawing = false;
+    public System.Action strokeDone; // mouse let go after drawing
 
     [HideInInspector] public Texture2D drawingTexture;
     private Stack<Color[]> undoStack = new Stack<Color[]>();
@@ -219,6 +220,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     public void OnPointerUp(PointerEventData eventData)
     {
         isDrawing = false;
+        strokeDone?.Invoke();
 
         // back to the selected tool after a right click erase, or to the normal cursor if the stroke ended outside the canvas
         if (isHovered) SetBrushCursor(currentTool);

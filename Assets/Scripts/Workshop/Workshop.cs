@@ -73,7 +73,6 @@ public class Workshop : MonoBehaviour
     [SerializeField] GameObject workshopHintObj;
     [SerializeField] TextMeshProUGUI workshopHintText;
     [SerializeField] GameObject colorSelectUI;
-    CanvasGroup colorSelectGroup;
 
     [Header("workshop animation")]
     [SerializeField] GameObject background;
@@ -113,7 +112,7 @@ public class Workshop : MonoBehaviour
         titleRestScale = title.transform.localScale;
         hintRestPos = workshopHintObj.transform.localPosition;
 
-        // online the colors were picked in the lobby, the workshop starts with making cards (see PlayWelcomeDialogue)
+        // online the colors were picked in the lobby, the workshop starts with making cards (see WorkshopTitleDone)
         if (GameManager.instance.playerConfig.offlineMatch) WorkshopColorSelect();
         else colorSelectUI.SetActive(false);
     }
@@ -259,14 +258,7 @@ public class Workshop : MonoBehaviour
         abilitySelectUI.SetActive(false);
         canvasUI.SetActive(false);
         startingMinionCounter.gameObject.SetActive(false);
-        draft.StartDraft(this);
-
-        // Rat explaining the abilities
-        if (RatSmart.instance.abilitiesExplained == false && GameData.FirstTimePlaying)
-        {
-            StartCoroutine(RatSmart.instance.PlayDialogue("AbilityExplainDial"));
-            RatSmart.instance.abilitiesExplained = true;
-        }
+        draft.StartDraft(this); // first match: the rat's welcome and card making tutorial start there
     }
 
     /// <summary>
@@ -326,48 +318,17 @@ public class Workshop : MonoBehaviour
     }
 
     /// <summary>
-    /// Welcoming message from Rat Smart, called once the "Workshop" intro text is gone.
-    /// Online there's no color select here, making cards starts after it (or right away)
+    /// Called once the "Workshop" intro text is gone. Online there's no color select here, making cards starts right away
+    /// (the rat's welcome plays on the card making screen)
     /// </summary>
-    public void PlayWelcomeDialogue()
+    public void WorkshopTitleDone()
     {
-        if (GameData.FirstTimePlaying)
-        {
-            StartCoroutine(WelcomeDialogue());
-        }
-        else if (!GameManager.instance.playerConfig.offlineMatch) LaunchStartingSequence();
-    }
-
-    IEnumerator WelcomeDialogue()
-    {
-        yield return RatSmart.instance.PlayDialogue("WelcomeDial");
-
-        // color can be picked only after the rat is done talking
-        if (GameManager.instance.playerConfig.offlineMatch) EnableColorSelect(true);
-        else LaunchStartingSequence();
-    }
-
-    /// <summary>
-    /// Blocks clicking and hovering the pencils
-    /// </summary>
-    void EnableColorSelect(bool enable)
-    {
-        if (colorSelectGroup == null)
-        {
-            colorSelectGroup = colorSelectUI.GetComponent<CanvasGroup>();
-            if (colorSelectGroup == null) colorSelectGroup = colorSelectUI.AddComponent<CanvasGroup>();
-        }
-
-        colorSelectGroup.interactable = enable;
-        colorSelectGroup.blocksRaycasts = enable;
+        if (!GameManager.instance.playerConfig.offlineMatch) LaunchStartingSequence();
     }
 
     public void WorkshopColorSelect()
     {
         colorSelectUI.SetActive(true);
-
-        // first time players have to listen to the welcome dialogue before picking (unlocked in WelcomeDialogue)
-        EnableColorSelect(!GameData.FirstTimePlaying);
         workshopHintText.text = "Pick a color you like!";
     }
 
@@ -421,13 +382,6 @@ public class Workshop : MonoBehaviour
             pickedAbilities.Add(stickerToAssign.ability);
 
             abilityOption[a].Show(stickerToAssign, player, chosenSecondColor);
-        }
-
-        // Rat explaining the abilities
-        if (RatSmart.instance.abilitiesExplained == false && GameData.FirstTimePlaying)
-        {
-            StartCoroutine(RatSmart.instance.PlayDialogue("AbilityExplainDial"));
-            RatSmart.instance.abilitiesExplained = true;
         }
     }
 
@@ -517,13 +471,6 @@ public class Workshop : MonoBehaviour
         // nothing loaded from the gallery yet, the button is only shown when there's an unused drawing
         loadedGalleryPreset = null;
         randomPresetButton.SetActive(CanvasGalleryOptions().Count > 0);
-
-        // Rat explaining the drawing
-        if (RatSmart.instance.drawingExplained == false && GameData.FirstTimePlaying)
-        {
-            StartCoroutine(RatSmart.instance.PlayDialogue("DrawingExplainDial"));
-            RatSmart.instance.drawingExplained = true;
-        }
     }
 
     /// <summary>

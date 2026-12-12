@@ -44,6 +44,12 @@ public class WorkshopDraft : MonoBehaviour
     [SerializeField] float shopCardScale = 1.5f; // shop: the only card, bigger
     [SerializeField] float shopCardOffsetY = 50f; // shop: the bigger card moves up, away from the stickers
 
+    [Header("rat tutorial pointer targets")] // first match: the rat walks through making the first card and the stickers
+    [SerializeField] Transform canvasTarget;
+    [SerializeField] Transform markerTarget;
+    [SerializeField] Transform eraserTarget;
+    [SerializeField] Transform doneButtonTarget;
+
     class PoolCard
     {
         public Sticker sticker;
@@ -83,6 +89,8 @@ public class WorkshopDraft : MonoBehaviour
     Player picker;
     bool pickSent; // online: waiting for our pick to come back
     Workshop workshop;
+    DrawSlot ratNamingSlot; // rat tutorial: the first drawn card, waiting for its name
+    bool ratStickerDone; // rat tutorial: first sticker is on a card
 
     /// <summary>
     /// Picking is going on (online the other player's picks wait until this game is drafting too)
@@ -199,6 +207,9 @@ public class WorkshopDraft : MonoBehaviour
         for (int i = 0; i < GameManager.instance.startingCardAmount; i++) drawSlots.Add(new DrawSlot());
         drawScreenStateNr = GameManager.instance.stateNr;
         ShowDrawSlots();
+
+        workshop.drawingCanvas.strokeDone = RatStrokeDone;
+        if (GameData.FirstTimePlaying && !RatSmart.instance.dialoguesOff) StartCoroutine(RatWelcome());
     }
 
     /// <summary>
@@ -232,6 +243,10 @@ public class WorkshopDraft : MonoBehaviour
         foreach (DrawSlot slot in drawSlots) slot.slotCard.SetEditable(false);
         BuildStickerRow();
         ShowDrawSlots();
+
+        RatBuddy.instance.ClearHint("GalleryLoadHint");
+        RatBuddy.instance.CommentAt("StickersComment", stickerRow);
+        RatBuddy.instance.HintAt("PickStickerHint", stickerRow);
         return true;
     }
 
@@ -255,6 +270,8 @@ public class WorkshopDraft : MonoBehaviour
             Vector3 position = new Vector3(rowCenterX + (i - (count - 1) / 2f) * stickerSpacing, (i % 2 == 0) ? stickerZigZag : -stickerZigZag, 0);
             if (i == count - 1 && !MakingShopCard) position += (Vector3)lastStickerOffset;
             rowSticker.Init(sticker, position);
+            rowSticker.dragStarted = RatStickerGrabbed;
+            rowSticker.droppedOff = RatStickerLetGo;
             rowStickers.Add(rowSticker);
         }
     }
@@ -327,6 +344,13 @@ public class WorkshopDraft : MonoBehaviour
         RefreshSlot(slot);
         ShowDrawSlots();
         slot.option.card.SlapSticker(slot.option.card.cardData.stickers.Count - 1, stickerSlapTime);
+
+        if (RatStickerTutorial)
+        {
+            ratStickerDone = true;
+            RatBuddy.instance.ClearHint("StickersComment", "PickStickerHint", "StickerDragHint");
+            RatBuddy.instance.Comment("RestStickersComment");
+        }
     }
 
     void StartPickTurn()
@@ -499,7 +523,7 @@ public class WorkshopDraft : MonoBehaviour
             slot.slotCard.SetHasArt(false);
             slot.slotCard.drawClicked = () => OpenCanvas(thisSlot);
             slot.slotCard.galleryClicked = () => LoadFromGallery(thisSlot);
-            slot.slotCard.nameChanged = newName => { thisSlot.cardName = newName; RefreshSlot(thisSlot); ShowDrawSlots(); };
+            slot.slotCard.nameChanged = newName => { thisSlot.cardName = newName; RefreshSlot(thisSlot); ShowDrawSlots(); RatNamed(thisSlot); };
             slot.slotCard.stickerDropped = dropped => StickerDropped(thisSlot, dropped);
         }
 
@@ -509,6 +533,13 @@ public class WorkshopDraft : MonoBehaviour
             List<UnitPreset> options = GalleryOptions(slot);
             slot.slotCard.ShowGalleryButton(options.Count > (options.Contains(slot.galleryPreset) ? 1 : 0));
             slot.slotCard.ShowStickerHint(stickerStep && slot.sticker == null);
+        }
+
+        // gallery buttons for the first time (not in the first match, the rat is teaching drawing then)
+        if (!GameData.FirstTimePlaying)
+        {
+            DrawSlot gallerySlot = drawSlots.Find(slot => slot.slotCard.GalleryButton.gameObject.activeSelf);
+            if (gallerySlot != null) RatBuddy.instance.HintOnceEver("GalleryLoadHint", gallerySlot.slotCard.GalleryButton);
         }
 
         if (HasCardsToGive)
@@ -539,6 +570,7 @@ public class WorkshopDraft : MonoBehaviour
     void LoadFromGallery(DrawSlot slot)
     {
         AudioManager.instance.PlaySFX("ButtonSFX");
+        RatBuddy.instance.ClearHint("GalleryLoadHint");
         List<UnitPreset> options = GalleryOptions(slot);
         if (options.Count > 1) options.Remove(slot.galleryPreset);
         if (options.Count == 0) return;
@@ -561,6 +593,9 @@ public class WorkshopDraft : MonoBehaviour
         drawingSlot = slot;
         drawSlotsParent.gameObject.SetActive(false);
         workshop.PickAbilityOption(slot.sticker);
+
+        RatBuddy.instance.ClearHint("FirstCardHint", "GalleryLoadHint");
+        RatBuddy.instance.HintAt("DrawingHint", canvasTarget);
     }
 
     /// <summary>
@@ -597,6 +632,7 @@ public class WorkshopDraft : MonoBehaviour
         if (slot.cardName.Trim() == "" && suggestedName != "") slot.slotCard.SetName(suggestedName); // refreshes through nameChanged
         RefreshSlot(slot);
         ShowDrawSlots();
+        RatArtDrawn(slot, preset == null);
     }
 
     /// <summary>
@@ -613,9 +649,73 @@ public class WorkshopDraft : MonoBehaviour
             if (!gm.playerConfig.offlineMatch) MatchNetwork.instance.SendCreateCard(slot.drawnCard, slot.preset, slot.layers);
         }
 
+        RatBuddy.instance.ClearHint("GalleryLoadHint");
         ClearDrawSlots();
         MakingShopCard = false;
         MakingSpecialCard = false;
         gameObject.SetActive(false);
+    }
+
+    // ==================== RAT TUTORIAL ============================
+    // first match: welcome, then the rat walks through the first card (draw, name) and the first sticker.
+    // RatBuddy plays every line set once and only in the first match, so these are safe to call every time
+
+    Transform LeftCard => drawSlots[0].option.card.transform;
+
+    IEnumerator RatWelcome()
+    {
+        yield return RatSmart.instance.PlayDialogue("WelcomeDial");
+        RatBuddy.instance.HintFrom("FirstCardHint", Vector2.left, LeftCard); // from the right, the bubble stays where it is
+    }
+
+    void RatStrokeDone()
+    {
+        RatBuddy.instance.ClearHint("DrawingHint");
+        RatBuddy.instance.CommentAt("ToolsComment", markerTarget, eraserTarget);
+        RatBuddy.instance.CommentAt("DoneComment", doneButtonTarget);
+    }
+
+    /// <summary>
+    /// Canvas is closed: the canvas comments stop, a drawing gets a compliment, then the name (unless it has one)
+    /// </summary>
+    void RatArtDrawn(DrawSlot slot, bool drawn)
+    {
+        RatBuddy.instance.ClearHint("DrawingHint", "ToolsComment", "DoneComment");
+        if (drawn) RatBuddy.instance.Comment("ComplimentComment");
+
+        if (ratNamingSlot != null) return; // another card is still waiting for its name
+        if (slot.cardName.Trim() != "") RatBuddy.instance.Comment("FinishRestComment");
+        else
+        {
+            ratNamingSlot = slot;
+            RatBuddy.instance.HintAt("NamingHint", slot.slotCard.NameField);
+        }
+    }
+
+    void RatNamed(DrawSlot slot)
+    {
+        if (slot != ratNamingSlot || slot.cardName.Trim() == "") return;
+        ratNamingSlot = null;
+        RatBuddy.instance.ClearHint("NamingHint");
+        RatBuddy.instance.Comment("FinishRestComment");
+    }
+
+    /// <summary>
+    /// Until the first sticker is on a card: picking one up points at the card, letting it go anywhere else points back at the stickers
+    /// </summary>
+    bool RatStickerTutorial => !ratStickerDone && RatBuddy.instance.WasShown("PickStickerHint");
+
+    void RatStickerGrabbed()
+    {
+        if (!RatStickerTutorial) return;
+        RatBuddy.instance.ClearHint("StickersComment", "PickStickerHint");
+        RatBuddy.instance.Rehint("StickerDragHint", LeftCard);
+    }
+
+    void RatStickerLetGo()
+    {
+        if (!RatStickerTutorial) return;
+        RatBuddy.instance.ClearHint("StickerDragHint");
+        RatBuddy.instance.Rehint("PickStickerHint", stickerRow);
     }
 }

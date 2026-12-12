@@ -314,7 +314,7 @@ public class GameManager : MonoBehaviour
             yield return null;
         }
 
-        managerUI.workshop.PlayWelcomeDialogue();
+        managerUI.workshop.WorkshopTitleDone();
 
         // starting workshop starting sequence after a short pause
         //managerUI.workshop.LaunchStartingSequence();
@@ -530,7 +530,14 @@ public class GameManager : MonoBehaviour
                 readyButton.gameObject.SetActive(true);
                 readyButton.UpdateButtonState();
 
-                // Rat buddy: how to arrange (all arrange hints go away on Ready, the Guard and Cheerer ones show when the card is clicked, Card)
+                // Rat buddy: the board first (your cards, the opponent's, the "hidden" icon), then how to arrange
+                // (all arrange hints go away on Ready, the Guard and Cheerer ones show when the card is clicked, Card)
+                if (player.cardsOnField.Count > 0)
+                {
+                    Transform yourCards = player.cardsOnField[0].transform.parent;
+                    Transform opponentCards = handManager.opponentHand.transform;
+                    RatBuddy.instance.CommentAt("BoardComment", null, yourCards, opponentCards, opponentCards, opponentCards, player.cardsOnField[0].HiddenIcon);
+                }
                 RatBuddy.instance.Hint("ArrangeHint");
                 break;
 

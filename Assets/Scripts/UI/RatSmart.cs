@@ -28,8 +28,6 @@ public class RatSmart : MonoBehaviour
 
     [Header("completed dialogues")]
     [HideInInspector] public bool discardingExplained;
-    [HideInInspector] public bool abilitiesExplained;
-    [HideInInspector] public bool drawingExplained;
     [HideInInspector] public bool battleExplained;
     [HideInInspector] public bool placingExplained;
     [HideInInspector] public bool shopExplained;
