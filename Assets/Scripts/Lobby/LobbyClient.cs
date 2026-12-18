@@ -96,11 +96,11 @@ public class LobbyClient : NetworkBehaviour
     {
         base.OnStartClient();
 
-        // sending our nickname and last picked color to the server, which then syncs them to everyone
-        // (the color is skipped if the other player already has it)
+        // sending our saved nickname and last picked color to the server, which then syncs them to everyone
+        // (no saved nickname keeps the seat name, the color is skipped if the other player already has it)
         if (IsOwner)
         {
-            SetNickname(GameData.nickname);
+            SetNickname(GameData.SavedNickname);
             if (LobbyManager.instance != null) SetColor(GameData.GetColorIndex(LobbyManager.instance.ColorCount));
         }
 
@@ -146,6 +146,7 @@ public class LobbyClient : NetworkBehaviour
     [ServerRpc]
     public void SetNickname(string value)
     {
+        if (LobbyManager.instance != null && LobbyManager.instance.matchStarting) return;
         value = (value ?? "").Trim();
         if (value.Length > maxNicknameLength) value = value.Substring(0, maxNicknameLength);
         nickname.Value = (value == "") ? DefaultNickname() : value;

@@ -24,12 +24,12 @@ public static class EffectPresenter
         unit.cardEffectVFX.gameObject.SetActive(true);
         unit.cardEffectVFX.Play();
 
-        yield return new WaitForSeconds(PauseBeforeEffect);
+        yield return Animations.instance.StepPause(PauseBeforeEffect);
     }
 
     public static IEnumerator Hide(EffectContext ctx)
     {
-        yield return new WaitForSeconds(PauseAfterEffect);
+        yield return Animations.instance.StepPause(PauseAfterEffect);
 
         if (ctx.ability != null) GameManager.instance.managerUI.effectNotifier.Hide();
 

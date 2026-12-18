@@ -2,8 +2,21 @@ using UnityEngine;
 
 public static class GameData
 {
-    public static string nickname = ""; // typed on the play mode screen of the main menu, saved in PlayerPrefs
     public static bool randomOpponentIdentity = false;
+    public static bool menuIntroPlayed = false; // the main menu title animation only plays the first time after launching the game
+
+    /// <summary>
+    /// Card presets, card sets and player colors, usable in every scene (loaded from Resources/MainCardDatabase the first time)
+    /// </summary>
+    public static CardDatabase CardDatabase
+    {
+        get
+        {
+            if (cardDatabase == null) cardDatabase = Resources.Load<CardDatabase>("MainCardDatabase");
+            return cardDatabase;
+        }
+    }
+    static CardDatabase cardDatabase;
 
     // Rat Smart tutorials only play in the very first match, remembered between game launches
     const string playedPrefKey = "playedBefore";
@@ -20,7 +33,7 @@ public static class GameData
     }
 
     public const string nicknamePrefKey = "nickname";
-    public const string defaultNickname = "Player"; // nickname field on the first launch
+    public const string defaultNickname = "Player"; // player's name in bot matches (and online if a nickname is missing)
     public const int maxNicknameLength = 16;
 
     static int colorIndex = -1; // player color picked last (index in CardDatabase.allPlayerColors), -1 = not loaded yet
@@ -35,14 +48,9 @@ public static class GameData
     public static Color[] seatColors = { Color.white, Color.white }; // player colors by seat, picked in the lobby
 
     /// <summary>
-    /// Nickname to show in game. Falls back to the saved one (when the board is started straight from the editor) and then to "Player"
+    /// Nickname typed in the lobby last time, "" if none was saved (the lobby then names players by seat)
     /// </summary>
-    public static string GetDisplayNickname()
-    {
-        string name = nickname;
-        if (string.IsNullOrWhiteSpace(name)) name = PlayerPrefs.GetString(nicknamePrefKey, "");
-        return string.IsNullOrWhiteSpace(name) ? defaultNickname : name.Trim();
-    }
+    public static string SavedNickname => PlayerPrefs.GetString(nicknamePrefKey, "");
 
     /// <summary>
     /// Player color picked last (gallery, lobby or workshop), saved in PlayerPrefs. The first color if none was picked yet
@@ -60,10 +68,13 @@ public static class GameData
         PlayerPrefs.Save(); // written right away, not only on a clean quit
     }
 
+    /// <summary>
+    /// Empty name forgets the saved one, so the next lobby uses the seat name again
+    /// </summary>
     public static void SaveNickname(string name)
     {
-        nickname = name;
-        PlayerPrefs.SetString(nicknamePrefKey, name);
+        if (name == "") PlayerPrefs.DeleteKey(nicknamePrefKey);
+        else PlayerPrefs.SetString(nicknamePrefKey, name);
         PlayerPrefs.Save();
     }
 

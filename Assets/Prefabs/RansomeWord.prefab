@@ -86,6 +86,7 @@ GameObject:
   - component: {fileID: 5035242859328285037}
   - component: {fileID: 2250771825506134095}
   - component: {fileID: 1933936062971847788}
+  - component: {fileID: 482863167759927112}
   m_Layer: 5
   m_Name: RansomeWord
   m_TagString: Untagged
@@ -146,6 +147,33 @@ MonoBehaviour:
   fadeOutTime: 0.5
   allowSkipToFadeOut: 0
   stayUntilFadeOut: 0
+  flyInInstead: 0
+  flyOffInstead: 0
+--- !u!114 &482863167759927112
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6729739988671211756}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4923491df8d66641808d575f35ab539, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LettersFlyOff
+  letterInterval: 0.07
+  windupTime: 0.15
+  windupHeight: 20
+  windupTilt: 12
+  windupSquash: 0.15
+  startSpeed: 400
+  fallAcceleration: 7000
+  spinSpeed: 180
+  maxFallTime: 2
+  fadeStart: 0.1
+  fadeEnd: 0.5
+  flySound: PaperCrumblingSFX
+  flySoundVolume: 0.3
 --- !u!1001 &490961500271803790
 PrefabInstance:
   m_ObjectHideFlags: 0

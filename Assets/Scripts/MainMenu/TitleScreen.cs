@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine.UI;
 using TMPro;
 
@@ -22,10 +23,16 @@ public class TitleScreen : MonoBehaviour
     [SerializeField] LoadingFog loadingFog;
     Coroutine currentTransition = null;
 
+    [Header("intro")]
+    [SerializeField] GameObject title; // ransom note letters, fly in once the fog is gone (hidden until then)
+    // these fade in (AutoFade) together once the letters are in
+    [SerializeField] GameObject titleCards; // cards behind the title
+    [SerializeField] GameObject[] menuButtons;
+    [SerializeField] GameObject[] introDoodles;
+
     [Header("play mode screen")]
     [SerializeField] RectTransform menuPan; // holds the title screen and the play mode screen below it, moving it up looks like the camera moving down
     [SerializeField] float panTime = 0.9f;
-    [SerializeField] TMP_InputField nicknameField; // used for both bot and online matches
     Coroutine panRoutine;
 
     [Header("gallery screen")]
@@ -59,12 +66,6 @@ public class TitleScreen : MonoBehaviour
         // coming back from an online match, closing the connection and removing the NetworkManager
         if (ConnectionScript.connectionManager != null) ConnectionScript.connectionManager.Shutdown();
 
-        // nickname from last time
-        GameData.nickname = PlayerPrefs.GetString(GameData.nicknamePrefKey, GameData.defaultNickname);
-        nicknameField.characterLimit = GameData.maxNicknameLength;
-        nicknameField.text = GameData.nickname;
-        nicknameField.onValueChanged.AddListener(OnNicknameChanged);
-
         // join code row: letters and numbers only, typed letters become capitals, Enter joins
         joinCodeField.characterLimit = 10;
         joinCodeField.onValidateInput = (text, index, c) => char.IsLetterOrDigit(c) ? char.ToUpperInvariant(c) : '\0';
@@ -72,8 +73,6 @@ public class TitleScreen : MonoBehaviour
         joinCodeGoButton.onClick.AddListener(JoinWithCodeButton);
         joinCodeCancelButton.onClick.AddListener(() => CloseJoinCodeRow(true));
         CloseJoinCodeRow(false);
-
-        galleryButton.SetActive(Gallery.HasPlayerDrawings());
 
         // the lobby sent us back with a problem (wrong code, host left...), showing it next to the code row
         if (GameData.menuMessage != "")
@@ -85,10 +84,51 @@ public class TitleScreen : MonoBehaviour
             GameData.menuMessage = "";
         }
 
-        // loading fog fade away effect at the beginning
-
+        // loading fog fade away effect at the beginning, then the title and the buttons come in
         loadingFog.gameObject.SetActive(true);
-        StartCoroutine(loadingFog.ApplyLoadingFog(false));
+        StartCoroutine(Intro());
+    }
+
+    /// <summary>
+    /// First time after launching: fog lifts, the title letters fly in, then the cards, buttons and doodles fade in together.
+    /// Later (back from a match or the lobby) everything is already there when the fog lifts
+    /// </summary>
+    IEnumerator Intro()
+    {
+        if (GameData.menuIntroPlayed)
+        {
+            ShowIntroObjects(false);
+            yield return StartCoroutine(loadingFog.ApplyLoadingFog(false));
+            yield break;
+        }
+        GameData.menuIntroPlayed = true;
+
+        yield return StartCoroutine(loadingFog.ApplyLoadingFog(false));
+
+        title.SetActive(true);
+        LettersFlyOff letters = title.GetComponent<LettersFlyOff>();
+        while (letters.Playing) yield return null;
+
+        ShowIntroObjects(true);
+    }
+
+    /// <summary>
+    /// Turns on the objects hidden for the intro (the gallery button only if the player has saved drawings).
+    /// Not animated: their fades are turned off, they're just there (the title too)
+    /// </summary>
+    void ShowIntroObjects(bool animated)
+    {
+        List<GameObject> objects = new List<GameObject> { titleCards };
+        objects.AddRange(menuButtons);
+        objects.AddRange(introDoodles);
+        if (!animated) objects.Add(title);
+
+        foreach (GameObject obj in objects)
+        {
+            if (obj == galleryButton && !Gallery.HasPlayerDrawings()) continue;
+            if (!animated && obj.TryGetComponent(out AutoFade fade)) fade.enabled = false;
+            obj.SetActive(true);
+        }
     }
    
     
@@ -161,14 +201,6 @@ public class TitleScreen : MonoBehaviour
     }
 
     Vector2 ScreenSize => ((RectTransform)menuPan.parent).rect.size;
-
-    /// <summary>
-    /// Saving the nickname as it's typed, so it's there for the match and next time the game starts
-    /// </summary>
-    void OnNicknameChanged(string text)
-    {
-        GameData.SaveNickname(text.Trim());
-    }
 
     /// <summary>
     /// Moves the pan so another screen is in view. Play mode screen sits one screen height below the title screen, the gallery one screen width to the right

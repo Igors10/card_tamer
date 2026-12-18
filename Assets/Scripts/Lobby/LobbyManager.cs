@@ -9,7 +9,7 @@ using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 /// <summary>
-/// Runs the Lobby scene UI: the connect screen (nickname, lobby code) and the lobby screen (two player cards, ready and start buttons).
+/// Runs the Lobby scene UI: the connect screen and the lobby screen (two player cards with nickname and color, ready and start buttons).
 /// Not networked itself, it only reads LobbyClient values and calls their ServerRpcs. Server side it also starts the match.
 /// </summary>
 public class LobbyManager : MonoBehaviour
@@ -64,6 +64,7 @@ public class LobbyManager : MonoBehaviour
         leaveButton.onClick.AddListener(LeaveButton);
         copyCodeButton.onClick.AddListener(CopyCodeButton);
         panels[0].pencilButton.onClick.AddListener(NextColorButton);
+        panels[0].nicknameField.onEndEdit.AddListener(Rename);
     }
 
     private void OnEnable()
@@ -154,7 +155,7 @@ public class LobbyManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Hosts or joins. Nickname and lobby code come from the main menu (GameData.nickname, GameData.joinCode)
+    /// Hosts or joins. Lobby code comes from the main menu (GameData.joinCode)
     /// </summary>
     async void Connect()
     {
@@ -323,6 +324,21 @@ public class LobbyManager : MonoBehaviour
 
         // remembered for the gallery and the next lobby
         GameData.SaveColorIndex(next);
+    }
+
+    /// <summary>
+    /// Your card's name was edited: synced to the other player through the server and saved for the next lobby.
+    /// An empty name goes back to the seat name (Player 1/2) and forgets the saved one
+    /// </summary>
+    void Rename(string newName)
+    {
+        LobbyClient local = LobbyClient.GetLocal();
+        if (local == null || matchStarting) return;
+
+        newName = newName.Trim();
+        if (newName == local.nickname.Value) return; // unchanged (or Escape), keeping the seat name unsaved
+        local.SetNickname(newName);
+        GameData.SaveNickname(newName);
     }
 
     void CopyCodeButton()

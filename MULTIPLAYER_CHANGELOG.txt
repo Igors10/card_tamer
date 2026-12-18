@@ -249,3 +249,12 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
     ShopManager.BuySticker (was Workshop.TryPutSticker). Same commands, no
     new ones. Stickers rolled with local Random (cards carry them).
   - Not tested with two players yet.
+
+2026-12-17  Nickname moved to the lobby card
+  - Main menu nickname field removed. Your name on your lobby card is clickable
+    (plus an edit icon next to it) and opens a field over it; on end edit
+    LobbyManager.Rename sends SetNickname and saves it.
+  - Players are "Player 1" / "Player 2" (seat) unless they have a saved name.
+    Clearing the name goes back to the seat name and forgets the saved one.
+  - SetNickname is refused once the match is starting.
+  - Bot matches: the player is always "Player".

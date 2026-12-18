@@ -19,11 +19,20 @@ public class RansomeNoteLetter : MonoBehaviour
 
     private void OnEnable()
     {
-        // saving the position
-        defaultPos = transform.position;
+        // saving the position (local, so the letters move with their parent, like the menu panning)
+        defaultPos = transform.localPosition;
 
         // starting the shake
         if (shakeAnimEnabled) StartCoroutine(RansomeLetterShake());
+    }
+
+    /// <summary>
+    /// Starts the shake again (LettersFlyOff stops it while the letter flies)
+    /// </summary>
+    public void ResumeShake()
+    {
+        StopAllCoroutines();
+        if (shakeAnimEnabled && isActiveAndEnabled) StartCoroutine(RansomeLetterShake());
     }
 
     IEnumerator RansomeLetterShake()
@@ -33,7 +42,7 @@ public class RansomeNoteLetter : MonoBehaviour
             // new position
             float newX = defaultPos.x + Random.Range(-shakeIntensity, shakeIntensity);
             float newY = defaultPos.y + Random.Range(-shakeIntensity, shakeIntensity);
-            transform.position = new Vector3(newX, newY, defaultPos.z);
+            transform.localPosition = new Vector3(newX, newY, defaultPos.z);
 
             yield return new WaitForSeconds(shakeIntervals);
         }

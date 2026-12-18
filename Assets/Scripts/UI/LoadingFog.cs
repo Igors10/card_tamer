@@ -64,7 +64,10 @@ public class LoadingFog : MonoBehaviour
         }
     }
 
-    public IEnumerator LoadingAnimation(float loadingTime)
+    /// <summary>
+    /// Loading symbols for a while, then the fog lifts. waitUntilLifted: ends when the fog is gone (otherwise right when it starts lifting)
+    /// </summary>
+    public IEnumerator LoadingAnimation(float loadingTime, bool waitUntilLifted = false)
     {
         // Enabling loading elements
         loadingObj.SetActive(true);
@@ -83,7 +86,8 @@ public class LoadingFog : MonoBehaviour
         // Disabling loading elements
         loadingObj.SetActive(false);
 
-        StartCoroutine(ApplyLoadingFog(false));
+        if (waitUntilLifted) yield return ApplyLoadingFog(false);
+        else StartCoroutine(ApplyLoadingFog(false));
     }
 
     /// <summary>

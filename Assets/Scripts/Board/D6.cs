@@ -304,7 +304,7 @@ public class D6 : MonoBehaviour
 
         float startAlpha = group.alpha;
         float t = 0;
-        while (t < quickFadeTime)
+        while (t < quickFadeTime && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             group.alpha = startAlpha * (1 - Mathf.Clamp01(t / quickFadeTime));

@@ -5,8 +5,8 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// Card icon with how many opponent cards the player has seen revealed in fights, hovering it shows them.
-/// Shown from the first round to game over
+/// Card icon with how many of the opponent's cards the player has seen revealed in fights (destroyed ones drop out), hovering it shows them.
+/// Shown from the first shop (round 2) to game over
 /// </summary>
 public class KnownCardsIcon : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
@@ -25,11 +25,11 @@ public class KnownCardsIcon : MonoBehaviour, IPointerEnterHandler, IPointerExitH
     void Update()
     {
         GameManager gm = GameManager.instance;
-        bool show = !gm.gameOver && (gm.roundNr > 1 || gm.currentState != GameState.BUYING); // round 1 workshop = starting cards
+        bool show = !gm.gameOver && gm.roundNr > 1; // nothing is known in round 1, the icon comes with the first shop
         if (icon.activeSelf != show) icon.SetActive(show);
         if (!show) cardList.SetActive(false);
 
-        int count = gm.player.seenCards.Count;
+        int count = KnownCards().Count;
         if (count != shownCount)
         {
             shownCount = count;
@@ -45,14 +45,29 @@ public class KnownCardsIcon : MonoBehaviour, IPointerEnterHandler, IPointerExitH
         }
     }
 
+    /// <summary>
+    /// Seen cards the opponent still has (hand, field or knocked out), destroyed ones are gone
+    /// </summary>
+    List<CreatureObj> KnownCards()
+    {
+        GameManager gm = GameManager.instance;
+        Player opponent = gm.opponent;
+        List<CreatureObj> known = new List<CreatureObj>();
+        foreach (List<Card> cards in new[] { opponent.cardsInHand, opponent.cardsOnField, opponent.cardsInDiscard })
+        {
+            foreach (Card card in cards) if (gm.player.seenCards.Contains(card.cardData) && !known.Contains(card.cardData)) known.Add(card.cardData);
+        }
+        return known;
+    }
+
     public void OnPointerEnter(PointerEventData eventData)
     {
-        HashSet<CreatureObj> seen = GameManager.instance.player.seenCards;
-        if (!icon.activeSelf || seen.Count == 0) return;
+        List<CreatureObj> known = KnownCards();
+        if (!icon.activeSelf || known.Count == 0) return;
 
         foreach (Card card in shownCards) Destroy(card.gameObject);
         shownCards.Clear();
-        foreach (CreatureObj cardData in seen)
+        foreach (CreatureObj cardData in known)
         {
             Card card = Instantiate(cardPrefab, cardList.transform);
             card.GetComponent<CardInput>().enabled = false;

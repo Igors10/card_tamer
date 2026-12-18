@@ -113,10 +113,11 @@ public class Player : MonoBehaviour
         if (isRemote) playerColor = GameData.seatColors[1 - GameData.localSeat];
         if (!config.offlineMatch) powerCounter.RefreshColor();
 
-        // nickname chosen in the main menu (bots set their own name in AIOpponent)
+        // always "Player" in bot matches, online the nickname from the lobby (bots set their own name in AIOpponent)
         if (!isAI && !isOpponent)
         {
-            playerName = GameData.GetDisplayNickname();
+            playerName = config.offlineMatch ? "" : GameData.seatNicknames[GameData.localSeat];
+            if (string.IsNullOrEmpty(playerName)) playerName = GameData.defaultNickname;
             playerUI.playerName.text = playerName;
         }
 

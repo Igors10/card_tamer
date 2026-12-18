@@ -331,16 +331,16 @@ public class Card : MonoBehaviour
     /// <summary>
     /// Glides into its place in the row (position, size and tilt together, smooth start and end), then the hand layout takes over
     /// </summary>
-    public IEnumerator EaseIntoHandLayout(float time)
+    public IEnumerator EaseIntoHandLayout(float time, bool skippable = false)
     {
         inHandLayout = false;
         Vector3 startPos = transform.localPosition;
         Vector3 startScale = transform.localScale;
         Quaternion startRotation = transform.localRotation;
 
-        // stops if the card goes on display again (it fights)
+        // stops if the card goes on display again (it fights), skippable: a click snaps it into place
         float t = 0;
-        while (t < time && !onDisplay)
+        while (t < time && !onDisplay && !(skippable && Animations.instance.Skipping))
         {
             t += Time.deltaTime;
             float smoothT = Mathf.SmoothStep(0f, 1f, t / time);
@@ -351,7 +351,9 @@ public class Card : MonoBehaviour
             yield return null;
         }
         if (onDisplay) yield break;
+        transform.localPosition = handTargetPosition;
         transform.localScale = defaultScale;
+        transform.localRotation = Quaternion.Euler(0f, 0f, cardRotation);
         inHandLayout = true;
     }
 
@@ -954,6 +956,7 @@ public class Card : MonoBehaviour
         if (state == GameState.BUYING) return;
 
         isDragged = true;
+        AudioManager.instance.PlaySFX("Paper1SFX", 0.75f);
         lastDragPosition = transform.position;
         GameManager.instance.handManager.activeCard = this;
         ArrangeHints();
@@ -974,6 +977,7 @@ public class Card : MonoBehaviour
         if (!isDragged) return;
 
         isDragged = false;
+        //AudioManager.instance.PlaySFX("Paper1SFX");
         OnHover(false);
         GameManager.instance.handManager.activeCard = null;
 

@@ -48,8 +48,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AudioManager
   audioSource: {fileID: 6204236890933403436}
   musicSource: {fileID: 7201675583939907049}
-  audioClips: []
+  audioClips:
+  - {fileID: 8300000, guid: cf7f1416884eb2f48a8b6b27c86d5ac2, type: 3}
+  - {fileID: 8300000, guid: 760494235489a3b49902d0f3942e24ef, type: 3}
+  - {fileID: 8300000, guid: bd1f47f301e5313408f34dad10dc12bb, type: 3}
+  - {fileID: 8300000, guid: 4bcce92faa070e04ab33b63396a80a4c, type: 3}
   musicClips: []
+  pitchVariation: 0.07
+  sfxSourceCount: 8
+  musicDelay: 0
+  playMusic: 1
 --- !u!1 &2994658988263787910
 GameObject:
   m_ObjectHideFlags: 0

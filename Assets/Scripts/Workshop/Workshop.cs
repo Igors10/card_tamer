@@ -432,7 +432,7 @@ public class Workshop : MonoBehaviour
         // online the other game puts the same sticker on the same card
         if (!GameManager.instance.playerConfig.offlineMatch) MatchNetwork.instance.SendAddSticker(player.cardsInHand.IndexOf(card), chosenSticker);
         card.AddSticker(chosenSticker);
-        AudioManager.instance.PlaySFX("CardPlaySFX");
+        AudioManager.instance.PlaySFX("StickerOnSFX");
 
         // showing the card with its new sticker, then back to the shop
         PresentNewCard(card.cardData);
@@ -457,6 +457,7 @@ public class Workshop : MonoBehaviour
     {
         // enalbing the drawing canvas gameObject
         canvasUI.SetActive(true);
+        AudioManager.instance.PlaySFX("Paper2SFX");
 
         ShowCreationStep(false);
         ShowSticker(stickerReminder, chosenAbility);

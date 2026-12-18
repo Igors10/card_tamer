@@ -182,8 +182,6 @@ SwapHighestLowestPower, PushOpposingEnemy.
 
 Flow
   Main Menu, play mode screen
-    Nickname field at the top (TitleScreen.nicknameField). Saved as it's typed
-    into GameData.nickname + PlayerPrefs "nickname". Used for bot matches too.
     "Host Match" -> TitleScreen.CreateOnlineMatchButton -> loads "Lobby" scene.
     "Join Lobby" -> TitleScreen.JoinOnlineLobbyButton -> the button is swapped
     for a small row: code field + Join button + cross to cancel (Enter also
@@ -206,6 +204,11 @@ Flow
     Host / Guest). Each card has a pencil (CyclePencil prefab, same as the
     gallery): clicking yours goes to the next player color, the other one
     only shows their color. The nickname is written in the player's color.
+    Nickname: "Player 1" / "Player 2" by seat, unless the player has a saved
+    one (PlayerPrefs "nickname", sent with SetNickname on joining). Clicking
+    your name or the edit icon next to it opens a field over it; on end edit
+    LobbyManager.Rename sends SetNickname and saves it (empty = back to the
+    seat name, saved one forgotten). Bot matches always use "Player".
     Empty seat shows "Waiting for player..." with a spinner.
     Ready button switches between ready / not ready. Faded and not clickable
     until the other player has joined (the server also refuses SetReady(true)
@@ -268,15 +271,15 @@ Files
     - Show(client, isLocal, color): role/nickname/status/"You" tag, pencil
       (clickable only on your card), empty seat look, pop animation when a
       player joins or gets ready.
+    - Renaming (your card only): nicknameButton (the name) / renameButton
+      (edit icon, placed after the last letter) show nicknameField.
 
   Assets/Scripts/Core/GameData.cs
-    - nickname, nicknamePrefKey, maxNicknameLength (16)
-    - GetDisplayNickname(): nickname -> saved nickname -> "Player"
+    - SavedNickname, SaveNickname, nicknamePrefKey, maxNicknameLength (16)
     - hostingLobby, joinCode, menuMessage (main menu <-> lobby)
     - localSeat, seatNicknames (read in the Board)
 
   Assets/Scripts/MainMenu/TitleScreen.cs
-    - Nickname field (loads/saves PlayerPrefs)
     - Join code row: JoinOnlineLobbyButton, OpenJoinCodeRow, CloseJoinCodeRow,
       JoinWithCodeButton. On Start, if GameData.menuMessage is set, jumps
       straight to the play mode screen with the row open and the message.

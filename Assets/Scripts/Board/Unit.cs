@@ -182,6 +182,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
                 counterPart.localPosition = new Vector3(Mathf.Abs(pos.x), pos.y, pos.z);
             }
         }
+        powerBonus.SetMirrored(card.player != GameManager.instance.player);
 
         RefreshUnitVisuals();
         sprite.RefreshSpriteMaterial(defaultMaterial);
@@ -528,7 +529,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
         }
 
         float t = 0;
-        while (t < resultTime)
+        while (t < resultTime && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float clampedT = Mathf.Clamp01(t / resultTime);
@@ -781,7 +782,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
 
         // falling down
         float t = 0;
-        while (t < dropTime)
+        while (t < dropTime && !Animations.instance.skipPause)
         {
             t += Time.deltaTime;
             float clampedT = Mathf.Clamp01(t / dropTime);

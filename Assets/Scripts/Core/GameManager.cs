@@ -302,8 +302,8 @@ public class GameManager : MonoBehaviour
             yield break;
         }
 
-        // Loading fog fading away effect
-        yield return StartCoroutine(loadingFog.LoadingAnimation(loadingTime));
+        // Loading fog fading away effect (the title waits until it's gone)
+        yield return StartCoroutine(loadingFog.LoadingAnimation(loadingTime, true));
 
         // ransom note "workshop" title
         managerUI.workshopTitle.SetActive(true);

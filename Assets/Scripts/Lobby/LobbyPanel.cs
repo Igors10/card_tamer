@@ -17,6 +17,9 @@ public class LobbyPanel : MonoBehaviour
     [SerializeField] CanvasGroup contentGroup; // faded when the seat is empty
     public Button pencilButton; // color pick: clicking goes to the next color (only on your own card)
     [SerializeField] Image pencilColorPart;
+    public TMP_InputField nicknameField; // shown over the nickname while renaming (only on your own card)
+    [SerializeField] Button nicknameButton; // clicking your name renames
+    [SerializeField] Button renameButton; // edit icon next to your name
 
     [Header("colors")]
     [SerializeField] Color readyColor = new Color(0.2f, 0.6f, 0.25f);
@@ -38,6 +41,12 @@ public class LobbyPanel : MonoBehaviour
     {
         restScale = transform.localScale;
         waitingTextColor = nicknameText.color;
+
+        nicknameField.characterLimit = GameData.maxNicknameLength;
+        nicknameField.gameObject.SetActive(false);
+        nicknameField.onEndEdit.AddListener(_ => StopRename());
+        nicknameButton.onClick.AddListener(StartRename);
+        renameButton.onClick.AddListener(StartRename);
     }
 
     private void Update()
@@ -58,15 +67,20 @@ public class LobbyPanel : MonoBehaviour
         youTag.SetActive(occupied && isLocal);
         pencilButton.gameObject.SetActive(occupied);
         pencilButton.interactable = isLocal;
+        bool canRename = occupied && isLocal;
+        nicknameButton.interactable = canRename;
+        renameButton.gameObject.SetActive(canRename && !Renaming);
 
         if (occupied)
         {
             roleText.text = (client.seat.Value == 0) ? "Host" : "Guest";
             nicknameText.text = client.nickname.Value;
+            if (!Renaming) nicknameField.text = client.nickname.Value;
             nicknameText.color = playerColor;
             pencilColorPart.color = playerColor;
             statusText.text = isReady ? "Ready!" : "Not ready";
             statusText.color = isReady ? readyColor : notReadyColor;
+            if (canRename) PlaceRenameIcon();
         }
         else
         {
@@ -79,6 +93,40 @@ public class LobbyPanel : MonoBehaviour
         if ((occupied && !shownOccupied) || (isReady && !shownReady)) Pop();
         shownOccupied = occupied;
         shownReady = isReady;
+    }
+
+    bool Renaming => nicknameField.gameObject.activeSelf;
+
+    /// <summary>
+    /// Edit icon right after the name's last letter (the icon is a child of the nickname text)
+    /// </summary>
+    void PlaceRenameIcon()
+    {
+        nicknameText.ForceMeshUpdate();
+        Bounds bounds = nicknameText.textBounds;
+        RectTransform icon = (RectTransform)renameButton.transform;
+        icon.localPosition = new Vector3(bounds.max.x + icon.rect.width * 0.6f, bounds.center.y, 0f);
+    }
+
+    /// <summary>
+    /// Swaps the nickname for a field to type the new one in. LobbyManager listens to the field's onEndEdit to send it
+    /// </summary>
+    void StartRename()
+    {
+        if (Renaming) return;
+        AudioManager.instance.PlaySFX("ButtonSFX");
+        nicknameText.gameObject.SetActive(false);
+        renameButton.gameObject.SetActive(false);
+        nicknameField.gameObject.SetActive(true);
+        nicknameField.ActivateInputField();
+        nicknameField.MoveTextEnd(false);
+    }
+
+    void StopRename()
+    {
+        nicknameField.gameObject.SetActive(false);
+        nicknameText.gameObject.SetActive(true);
+        renameButton.gameObject.SetActive(nicknameButton.interactable);
     }
 
     void Pop()

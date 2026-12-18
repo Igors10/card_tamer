@@ -339,7 +339,7 @@ public class WorkshopDraft : MonoBehaviour
         slot.rowSticker = dropped;
         slot.sticker = dropped.Sticker;
         dropped.SetOnCard(true);
-        AudioManager.instance.PlaySFX("CardPlaySFX");
+        AudioManager.instance.PlaySFX("StickerOnSFX");
 
         RefreshSlot(slot);
         ShowDrawSlots();

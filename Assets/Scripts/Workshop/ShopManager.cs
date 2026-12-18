@@ -284,7 +284,7 @@ public class ShopManager : MonoBehaviour
         // online the other game puts the same sticker on the same card
         if (!GameManager.instance.playerConfig.offlineMatch) MatchNetwork.instance.SendAddSticker(player.cardsInHand.IndexOf(card), sticker);
         card.AddSticker(sticker);
-        AudioManager.instance.PlaySFX("CardPlaySFX");
+        AudioManager.instance.PlaySFX("StickerOnSFX");
 
         // a new sticker in the same spot
         dropped.SetOnCard(true);

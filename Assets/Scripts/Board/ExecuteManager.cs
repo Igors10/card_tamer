@@ -270,7 +270,11 @@ public class ExecuteManager : MonoBehaviour
         {
             IEnumerator effect = stack[0];
             stack.RemoveAt(0);
+
+            // a click skips the rest of this effect only, the next one plays normally
+            Animations.instance.BeginStep();
             yield return StartCoroutine(effect);
+            Animations.instance.EndStep();
         }
     }
 }

@@ -37,6 +37,16 @@ public class PowerBonus : MonoBehaviour
         restSaved = true;
     }
 
+    /// <summary>
+    /// The number sits right of the counter, mirrored on the left (the opponent's)
+    /// </summary>
+    public void SetMirrored(bool mirrored)
+    {
+        SaveRest();
+        restPos.x = Mathf.Abs(restPos.x) * (mirrored ? -1f : 1f);
+        text.rectTransform.anchoredPosition = restPos;
+    }
+
     public void StartShowingBonus(int bonus)
     {
         if (bonus == 0 || !gameObject.activeInHierarchy) return;

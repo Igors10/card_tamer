@@ -29,9 +29,9 @@ public class Colors : MonoBehaviour
     /// <returns></returns>
     public Color GetRandomColor()
     {
-        Color randomColor = GameManager.instance.cardDatabase.allPlayerColors[Random.Range(0, GameManager.instance.cardDatabase.allPlayerColors.Count)];
-
-        return randomColor;
+        // from GameData, there's no game manager in the lobby
+        var colors = GameData.CardDatabase.allPlayerColors;
+        return colors[Random.Range(0, colors.Count)];
     }
     public Color GetDarkenColor(Color color) => BlendColor(color, secDarkColorCoof, false);
     public Color GetLightenColor(Color color) => Lighten(color);

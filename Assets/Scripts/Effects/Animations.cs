@@ -97,7 +97,8 @@ public class Animations : MonoBehaviour
 
             yield return null;
 
-            // Reverting the offset
+            // Reverting the offset (the object can be destroyed meanwhile, e.g. a skipped knock out)
+            if (obj == null) yield break;
             obj.transform.localPosition = startingPosition;
         }
     }
@@ -137,7 +138,7 @@ public class Animations : MonoBehaviour
     public IEnumerator KnockOutFly(Transform target, Vector3 velocity, Vector3 gravity, float rotationSpeed, float time)
     {
         float t = 0f;
-        while (t < time)
+        while (t < time && !Skipping)
         {
             // checking if object still exists
             if (target == null) yield break;
@@ -172,22 +173,60 @@ public class Animations : MonoBehaviour
     /// <returns></returns>
     public IEnumerator SkippablePause(float time)
     {
-        if (skipPause) yield break;
+        if (Skipping) yield break;
 
         float t = 0;
         while (t < time)
         {
             // immediately skipping the pause (when clicked)
-            if (skipPause && t > time * 0.05f) yield break;
+            if (Skipping && t > time * 0.05f) yield break;
 
             t += Time.deltaTime;
             yield return null;
         }
     }
     
+    /// <summary>
+    /// Like SkippablePause, but holding the click doesn't skip the next ones: only a new click ends it.
+    /// Inside a step (one sticker effect) a click ends the rest of the step's pauses too
+    /// </summary>
+    public IEnumerator StepPause(float time)
+    {
+        int startClicks = clicks;
+        float t = 0;
+        while (t < time)
+        {
+            if (clicks > startClicks) stepSkipped = inStep;
+            if (clicks > startClicks || (inStep && stepSkipped)) yield break;
+
+            t += Time.deltaTime;
+            yield return null;
+        }
+    }
+
+    public void BeginStep() { inStep = true; stepSkipped = false; }
+    public void EndStep() { inStep = false; stepSkipped = false; }
+
+    /// <summary>
+    /// Animations check this to skip: normally while the click is held, in a skip phase only after a click made in that phase
+    /// </summary>
+    public bool Skipping => inPhase ? clicks > phaseStartClicks : skipPause;
+
+    /// <summary>
+    /// Every click skips to the end of the current phase only (holding the click doesn't skip the next phases)
+    /// </summary>
+    public void BeginSkipPhase() { inPhase = true; phaseStartClicks = clicks; }
+    public void EndSkipPhase() { inPhase = false; }
+
+    int clicks; // clicks that can skip (not on UI)
+    bool inStep;
+    bool stepSkipped;
+    bool inPhase;
+    int phaseStartClicks;
+
     private bool IsPointerOverOverlayUI()
     {
-        if (overlayRaycaster == null || EventSystem.current == null) return false;
+        if (EventSystem.current == null) return false;
 
         // Set up the pointer event at the current mouse position
         pointerEventData = new PointerEventData(EventSystem.current)
@@ -195,11 +234,25 @@ public class Animations : MonoBehaviour
             position = Input.mousePosition
         };
 
-        raycastResults.Clear();
-        overlayRaycaster.Raycast(pointerEventData, raycastResults);
-
         // If any raycast result hit a target on this canvas, it's over Overlay UI
-        return raycastResults.Count > 0;
+        raycastResults.Clear();
+        if (overlayRaycaster != null) overlayRaycaster.Raycast(pointerEventData, raycastResults);
+        if (raycastResults.Count > 0) return true;
+
+        // buttons and other UI controls on any canvas don't skip either
+        return PointerOverControl();
+    }
+
+    /// <summary>
+    /// The pointer is over a button or another UI control (on any canvas)
+    /// </summary>
+    public bool PointerOverControl()
+    {
+        if (EventSystem.current == null) return false;
+        pointerEventData = new PointerEventData(EventSystem.current) { position = Input.mousePosition };
+        raycastResults.Clear();
+        EventSystem.current.RaycastAll(pointerEventData, raycastResults);
+        return raycastResults.Count > 0 && raycastResults[0].gameObject.GetComponentInParent<Selectable>() != null;
     }
 
     private void Update()
@@ -209,6 +262,7 @@ public class Animations : MonoBehaviour
         {
             skipPause = true;
             if (IsPointerOverOverlayUI()) skipPause = false; // not letting it trigger if the pointer is over a UI object
+            if (skipPause) clicks++;
         }
         if (Input.GetButtonUp("Fire1")) skipPause = false;
     }

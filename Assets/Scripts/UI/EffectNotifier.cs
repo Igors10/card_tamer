@@ -88,7 +88,7 @@ public class EffectNotifier : MonoBehaviour
         transform.SetAsLastSibling();
         AudioManager.instance.PlaySFX("EffectSFX");
 
-        yield return new WaitForSeconds(showTime);
+        yield return Animations.instance.StepPause(showTime);
     }
 
     /// <summary>

@@ -56,11 +56,11 @@ public class AudioManager : MonoBehaviour
 
     AudioSource GetFreeSfxSource()
     {
-        // preferring a source that is not playing anything
+        // preferring a source that is not playing anything (a paused looping sound keeps its source)
         for (int i = 0; i < sfxSources.Length; i++)
         {
             AudioSource source = sfxSources[(nextSfxSource + i) % sfxSources.Length];
-            if (!source.isPlaying)
+            if (!source.isPlaying && !source.loop)
             {
                 nextSfxSource = (nextSfxSource + i + 1) % sfxSources.Length;
                 return source;
@@ -104,6 +104,36 @@ public class AudioManager : MonoBehaviour
             source.pitch = (pitch != 0) ? pitch : audioSource.pitch * (1f + UnityEngine.Random.Range(-pitchVariation, pitchVariation));
             source.PlayOneShot(clip, (volume != 0) ? volume : 1f);
         }
+    }
+
+    /// <summary>
+    /// Plays a sound on repeat until StopLoopingSFX is called with the returned source (null if the sound isn't found).
+    /// The source can be paused and unpaused (Pause / UnPause), it isn't given to other sounds until it's stopped
+    /// </summary>
+    public AudioSource PlayLoopingSFX(string name, float volume = 1f)
+    {
+        AudioClip clip = Array.Find(audioClips, x => x.name == name);
+        if (clip == null) { Debug.Log("Sound Not Found"); return null; }
+
+        AudioSource source = GetFreeSfxSource();
+        source.outputAudioMixerGroup = audioSource.outputAudioMixerGroup;
+        source.volume = audioSource.volume * volume;
+        source.mute = audioSource.mute;
+        source.spatialBlend = audioSource.spatialBlend;
+        source.priority = audioSource.priority;
+        source.pitch = audioSource.pitch;
+        source.clip = clip;
+        source.loop = true;
+        source.Play();
+        return source;
+    }
+
+    public void StopLoopingSFX(AudioSource source)
+    {
+        if (source == null) return;
+        source.Stop();
+        source.loop = false;
+        source.clip = null;
     }
 
     public void PlaySoundtrack(string name)

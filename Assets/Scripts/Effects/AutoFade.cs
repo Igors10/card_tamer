@@ -21,6 +21,9 @@ public class AutoFade : MonoBehaviour
     [SerializeField] float fadeOutTime;
     [SerializeField] bool allowSkipToFadeOut;
     [SerializeField] bool stayUntilFadeOut; // after the fade in it stays shown until FadeOut is called
+    [SerializeField] bool flyInInstead; // the LettersFlyOff fly in plays instead of the fade in
+    [SerializeField] bool flyOffInstead; // the LettersFlyOff animation plays instead of the fade out
+    public bool FlyOffInstead => flyOffInstead;
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Awake()
     {
@@ -70,8 +73,15 @@ public class AutoFade : MonoBehaviour
 
         float t = 0;
 
+        // letters fly in instead of the fade in
+        if (flyInInstead && TryGetComponent(out LettersFlyOff flyIn))
+        {
+            DefaultObjectAlphas();
+            flyIn.PlayIn();
+            while (flyIn.Playing) yield return null;
+        }
         // fade in
-        if (fadeInTime > 0)
+        else if (fadeInTime > 0)
         {
             while (t < fadeInTime)
             {
@@ -112,6 +122,12 @@ public class AutoFade : MonoBehaviour
     public void FadeOut(float fadeOutT)
     {
         StopAllCoroutines(); // a fade in still running would fight the fade out
+        if (flyOffInstead && TryGetComponent(out LettersFlyOff flyOff))
+        {
+            DefaultObjectAlphas(); // fully shown while the letters fly
+            flyOff.Play();
+            return;
+        }
         StartCoroutine(OnlyFadeOut(fadeOutT));
     }
 

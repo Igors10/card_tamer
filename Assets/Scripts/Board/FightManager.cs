@@ -475,7 +475,7 @@ public class FightManager : MonoBehaviour
         float windupTilt = startAngle + Mathf.Sign(startAngle) * windupAngle;
         AudioManager.instance.PlaySFX("PaperSFX", 0.8f, 1.4f);
         float t = 0;
-        while (t < windupTime)
+        while (t < windupTime && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float coolT = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / windupTime), 2);
@@ -491,7 +491,7 @@ public class FightManager : MonoBehaviour
         Vector3 endScale = Vector3.one * displayScale;
         float nextGhost = 0f;
         t = 0;
-        while (t < entranceTime)
+        while (t < entranceTime && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float clampedT = Mathf.Clamp01(t / entranceTime);
@@ -527,8 +527,21 @@ public class FightManager : MonoBehaviour
         StartCoroutine(FadeGhost(card.CreateGhost(new Color(ghostColor.r, ghostColor.g, ghostColor.b, 0.8f)), shockwaveScale, shockwaveTime));
         foreach (Card other in homeParents.Keys) if (other != card && other != null && other.onDisplay) Animations.instance.ShakeAnim(other.gameObject, otherCardKnock, 0.25f);
 
+        yield return HitStop(landHitStop);
+    }
+
+    /// <summary>
+    /// Split second freeze on a hit (skippable)
+    /// </summary>
+    IEnumerator HitStop(float time)
+    {
         Time.timeScale = 0f;
-        yield return new WaitForSecondsRealtime(landHitStop / GameSpeedButton.speed);
+        float t = 0;
+        while (t < time / GameSpeedButton.speed && !Animations.instance.Skipping)
+        {
+            t += Time.unscaledDeltaTime;
+            yield return null;
+        }
         Time.timeScale = GameSpeedButton.speed;
     }
 
@@ -598,7 +611,7 @@ public class FightManager : MonoBehaviour
         card.transform.SetParent(home, true);
         RestoreDrawOrder(card);
         GameManager.instance.handManager.UpdateHandVisuals(card.player);
-        yield return card.StartCoroutine(card.EaseIntoHandLayout(cardReturnTime));
+        yield return card.StartCoroutine(card.EaseIntoHandLayout(cardReturnTime, card.player == GameManager.instance.player));
     }
 
     /// <summary>
@@ -619,8 +632,9 @@ public class FightManager : MonoBehaviour
         float startAngle = Mathf.DeltaAngle(0f, cardTransform.localEulerAngles.z);
         float endAngle = (mirrored ? -entranceStartAngle : entranceStartAngle) * exitTilt;
 
+        // a click makes your card go straight back to its row
         float t = 0;
-        while (t < exitTime)
+        while (t < exitTime && !(Animations.instance.Skipping && !mirrored))
         {
             t += Time.deltaTime;
             float smoothT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / exitTime));
@@ -644,7 +658,7 @@ public class FightManager : MonoBehaviour
         Quaternion targetRotation = Quaternion.Euler(0f, 0f, targetAngle);
 
         float t = 0;
-        while (t < cardMoveTime)
+        while (t < cardMoveTime && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float coolT = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / cardMoveTime), 3);
@@ -677,6 +691,7 @@ public class FightManager : MonoBehaviour
     {
         fighting = true;
         Clashing = true;
+        Animations.instance.EndSkipPhase(); // in case the last fight didn't finish
         GameManager gm = GameManager.instance;
         ExecuteManager executeManager = gm.executeManager;
         gm.managerUI.NewHint("");
@@ -744,6 +759,9 @@ public class FightManager : MonoBehaviour
         yield return executeManager.TriggerEffects();
         yield return UseSavedPowerUps(attacker);
         yield return UseSavedPowerUps(defender);
+
+        // clicks skip one phase at a time: to the windup, then to the cheering, then the card is back in its row
+        Animations.instance.BeginSkipPhase();
         yield return Animations.instance.SkippablePause(beforeResultPause);
 
         // stronger one knocks the other out, the attacker wins a tie
@@ -776,7 +794,13 @@ public class FightManager : MonoBehaviour
         StartCoroutine(RecoilUnit(winner));
         Coroutine celebration = StartCoroutine(CheerAndDiscard(winner, loser, loserCard, winner == attacker && WillDestroyBeatenCard(winner.card, loserCard)));
         yield return KnockOutOrRecoil(loser, winner);
-        if (loser != null && !loser.knockedOut) StopCoroutine(celebration); // a sticker saved the loser
+        if (loser != null && !loser.knockedOut)
+        {
+            // a sticker saved the loser, no cheering (the next click goes to the return)
+            StopCoroutine(celebration);
+            Animations.instance.BeginSkipPhase();
+        }
+        else yield return celebration; // the winner cheers to the end (a skipped knock out ends sooner than the cheering)
         RecordFightStats(winnerCard, loserCard, loser == null || loser.knockedOut);
 
         // Rat buddy: about your card, the winner or the knocked out one
@@ -808,6 +832,7 @@ public class FightManager : MonoBehaviour
         HideFightText();
         while (!BackInRow(attackerCard) || !BackInRow(defenderCard)) yield return null;
         Clashing = false;
+        Animations.instance.EndSkipPhase();
 
         // Phantom: copies of knocked out cards go away, the owner picks again which one is the phantom
         yield return UpdatePhantom(attackerCard);
@@ -886,7 +911,7 @@ public class FightManager : MonoBehaviour
     {
         if (unit == null || amount == 0) yield break;
         unit.card.GainPower(amount);
-        yield return Animations.instance.SkippablePause(powerGainPause);
+        yield return Animations.instance.StepPause(powerGainPause);
     }
 
     /// <summary>
@@ -1244,9 +1269,11 @@ public class FightManager : MonoBehaviour
         int saved = owner.nextFightPowerUps;
         owner.nextFightPowerUps = 0;
         EffectContext ctx = new EffectContext { self = unit };
+        Animations.instance.BeginStep();
         yield return EffectPresenter.Show(ctx, "Momentum!");
         yield return AddPower(unit, saved);
         yield return EffectPresenter.Hide(ctx);
+        Animations.instance.EndStep();
     }
 
     /// <summary>
@@ -1393,8 +1420,9 @@ public class FightManager : MonoBehaviour
         foreach ((Card dragon, Card target) in dragonHits)
         {
             yield return Reveal(dragon);
-            yield return StickerMessage<KnockOutSamePositionEffect>(dragon, dragon.cardName + " breathes fire on " + target.cardName + "!");
             if (!target.player.cardsOnField.Contains(target)) continue;
+            yield return Reveal(target); // the target flips first, so it's clear what gets shot
+            yield return StickerMessage<KnockOutSamePositionEffect>(dragon, dragon.cardName + " breathes fire on " + target.cardName + "!");
             dragon.stats.dragonShots++;
             yield return FireballShot.Shoot(fireballPrefab, dragon.transform.position, target.transform.position, dragon.GetComponentInParent<Canvas>().rootCanvas.transform);
             yield return KnockOutCard(target);
@@ -1499,7 +1527,15 @@ public class FightManager : MonoBehaviour
 
         if (card.isPhantom) { RemovePhantom(card); yield break; }
         if (card.twin != null) RemovePhantom(card.twin);
+
+        // slides off like a card that lost a clash (out of the row layout meanwhile, or it would pull the card back)
+        card.ExitHandLayout();
+        yield return DiscardCard(card);
         GameManager.instance.handManager.AddCardToDiscarded(card, card.player);
+
+        // back to normal for next round, like ReturnCard does for clash losers
+        card.transform.localRotation = Quaternion.identity;
+        if (card.TryGetComponent(out CanvasGroup group)) group.alpha = 1f;
     }
 
     /// <summary>
@@ -1527,9 +1563,7 @@ public class FightManager : MonoBehaviour
         loser.gameObject.SetActive(true);
         cardCutter.Cut(loser, loser.transform);
         loser.DestroyCard();
-        Time.timeScale = 0f;
-        yield return new WaitForSecondsRealtime(cutHitStop / GameSpeedButton.speed);
-        Time.timeScale = GameSpeedButton.speed;
+        yield return HitStop(cutHitStop);
         yield return Animations.instance.SkippablePause(afterCutPause);
     }
 
@@ -1650,7 +1684,7 @@ public class FightManager : MonoBehaviour
 
         // lifting up
         float t = 0;
-        while (t < clashLiftTime)
+        while (t < clashLiftTime && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float coolT = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / clashLiftTime), 3);
@@ -1662,11 +1696,12 @@ public class FightManager : MonoBehaviour
         }
 
         // pulling back: squashing down and shaking harder and harder, like a spring getting loaded
+        Animations.instance.BeginSkipPhase();
         Vector3 aLifted = aRest + lift, bLifted = bRest + lift;
         Vector3 aLiftedScale = aRestScale * clashLiftScale, bLiftedScale = bRestScale * clashLiftScale;
         Vector3 aBack = aLifted - aToB * clashWindupDistance, bBack = bLifted + aToB * clashWindupDistance;
         t = 0;
-        while (t < clashWindupTime + clashWindupHold)
+        while (t < clashWindupTime + clashWindupHold && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float pullT = Mathf.Clamp01(t / clashWindupTime);
@@ -1684,7 +1719,7 @@ public class FightManager : MonoBehaviour
         Vector3 aHit = middle - aToB * clashHitGap / 2f;
         Vector3 bHit = middle + aToB * clashHitGap / 2f;
         t = 0;
-        while (t < clashFlyTime)
+        while (t < clashFlyTime && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float clampedT = Mathf.Clamp01(t / clashFlyTime);
@@ -1706,9 +1741,7 @@ public class FightManager : MonoBehaviour
         ParticleManager.instance.SpawnVFX(middle, "HitVFX");
         GameManager.instance.mainCamera.Shake(0.06f, 0.3f);
         AudioManager.instance.PlaySFX("HitSFX");
-        Time.timeScale = 0f;
-        yield return new WaitForSecondsRealtime(clashHitStop / GameSpeedButton.speed);
-        Time.timeScale = GameSpeedButton.speed;
+        yield return HitStop(clashHitStop);
         // wobbling back into shape (done before the winner starts going back to its spot)
         float wobbleTime = winnerRecoilTime;
         StartCoroutine(Animations.instance.SquashStretch(a, aLiftedScale, -clashHitSquash, wobbleTime));
@@ -1728,7 +1761,7 @@ public class FightManager : MonoBehaviour
         Vector3 recoilPos = startPos + away.normalized * winnerRecoilDistance;
 
         float t = 0;
-        while (t < winnerRecoilTime && unit != null)
+        while (t < winnerRecoilTime && unit != null && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float clampedT = Mathf.Clamp01(t / winnerRecoilTime);
@@ -1744,10 +1777,10 @@ public class FightManager : MonoBehaviour
     /// </summary>
     IEnumerator CheerAndDiscard(Unit winner, Unit loser, Card loserCard, bool beastDestroys)
     {
-        yield return new WaitForSeconds(winnerRecoilTime);
+        yield return Animations.instance.SkippablePause(winnerRecoilTime);
         yield return new WaitUntil(() => loser == null || loser.knockedOut);
         if (!beastDestroys) StartCoroutine(DiscardCard(loserCard)); // Beast cuts the card in half instead (DestroyBeatenCard)
-        yield return new WaitForSeconds(winnerCheerDelay);
+        yield return Animations.instance.SkippablePause(winnerCheerDelay);
         yield return CheerUnit(winner);
     }
 
@@ -1756,17 +1789,18 @@ public class FightManager : MonoBehaviour
     /// </summary>
     IEnumerator CheerUnit(Unit unit)
     {
+        Animations.instance.BeginSkipPhase();
         if (unit == null) yield break;
         Transform unitTransform = unit.transform;
         Vector3 restPos = unitTransform.position;
-        for (int hop = 0; hop < winnerCheerHops; hop++)
+        for (int hop = 0; hop < winnerCheerHops && !Animations.instance.Skipping; hop++)
         {
             bool lastHop = hop == winnerCheerHops - 1;
             float height = winnerCheerHeight * (lastHop ? winnerCheerFinalHopMod : 1f);
             float hopTime = winnerCheerHopTime * (lastHop ? Mathf.Sqrt(winnerCheerFinalHopMod) : 1f);
 
             float t = 0;
-            while (t < hopTime)
+            while (t < hopTime && !Animations.instance.Skipping)
             {
                 if (unit == null) yield break;
                 t += Time.deltaTime;
@@ -1777,7 +1811,7 @@ public class FightManager : MonoBehaviour
             if (unit == null) yield break;
             unitTransform.position = restPos;
             unit.PlaySquash(winnerCheerSquash * (lastHop ? 1.5f : 1f), winnerCheerLandPause * 2f);
-            if (!lastHop) yield return new WaitForSeconds(winnerCheerLandPause);
+            if (!lastHop) yield return Animations.instance.SkippablePause(winnerCheerLandPause);
         }
     }
 
@@ -1797,7 +1831,7 @@ public class FightManager : MonoBehaviour
         float endAngle = startAngle - side * loserDiscardTilt;
 
         float t = 0;
-        while (t < loserDiscardTime && card != null)
+        while (t < loserDiscardTime && card != null && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float clampedT = Mathf.Clamp01(t / loserDiscardTime);
@@ -1807,6 +1841,7 @@ public class FightManager : MonoBehaviour
             group.alpha = 1 - clampedT;
             yield return null;
         }
+        if (card != null) group.alpha = 0f;
     }
 
     readonly Dictionary<Unit, (Vector3 position, Vector3 scale)> clashRest = new Dictionary<Unit, (Vector3, Vector3)>(); // where each fighting unit stood before the clash
