@@ -123,8 +123,7 @@ public class Card : MonoBehaviour
     readonly List<TextMeshProUGUI> buffIndicators = new List<TextMeshProUGUI>();
     readonly List<string> buffTexts = new List<string>();
     readonly List<string> shownBuffTexts = new List<string>();
-    [SerializeField] float bonusPitchStep = 0.1f; // every next power change on this card plays its sound this much higher
-    int bonusCount; // animated power changes (base roll and modifiers) since the card entered play
+    [SerializeField] float bonusPitchStep = 0.1f; // every next power change this turn (on any card) plays its sound this much higher
 
     [Header("Gameplay")]
     [HideInInspector] public int currentPower = 0;
@@ -1100,7 +1099,6 @@ public class Card : MonoBehaviour
     {
         // base power comes from the d6 roll in the fight (AddBasePower), the rest from stickers
         startingPower = 0;
-        bonusCount = 0;
         GainPower(0, false);
     }
 
@@ -1137,10 +1135,10 @@ public class Card : MonoBehaviour
             Animations.instance.PopAnim(unit.powerValue.gameObject, 0.4f, 0.3f);
             unit.PlayPowerChangeVFX(power);
 
-            // Playing buff/debuff sfx, every next power change on this card (base roll included) a bit higher
+            // Playing buff/debuff sfx, every next power change this turn (base rolls included, both players) a bit higher
             string buffSFXname = (power > 0) ? "BuffSFX" : "DebuffSFX";
-            AudioManager.instance.PlaySFX(buffSFXname, 0.5f, 1f + bonusCount * bonusPitchStep);
-            bonusCount++;
+            AudioManager.instance.PlaySFX(buffSFXname, 0.5f, 1f + FightManager.instance.bonusCount * bonusPitchStep);
+            FightManager.instance.bonusCount++;
         }
 
         currentPower += power;
@@ -1197,7 +1195,6 @@ public class Card : MonoBehaviour
         // regenerating all health and resetting the power
         currentPower = 0;
         auraPower = 0;
-        bonusCount = 0;
         specialCostPaid = false;
         destroyedCardThisRound = false;
         onDisplay = false;

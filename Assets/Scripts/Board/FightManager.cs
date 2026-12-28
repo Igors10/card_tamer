@@ -731,9 +731,12 @@ public class FightManager : MonoBehaviour
     // destroyed or knocked out cards don't go back to the row
     static bool BackInRow(Card card) => card == null || !card.player.cardsOnField.Contains(card) || card.InHandLayout;
 
+    [HideInInspector] public int bonusCount; // animated power changes this turn (both cards), their sound gets higher with each one
+
     IEnumerator Fight(Card attackingCard, Card target)
     {
         fighting = true;
+        bonusCount = 0; // every turn is one fight
         Clashing = true;
         ShowHandInClash = false;
         Animations.instance.EndSkipPhase(); // in case the last fight didn't finish

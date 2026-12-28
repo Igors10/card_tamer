@@ -39,6 +39,12 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     [HideInInspector] public bool developersMode = false;
 
+    [Header("marker texture")] // scribbles over the whole canvas, the marker uncovers them where it draws. The object itself stays turned off
+    [SerializeField] bool useMarkerTexture = false; // off: solid marker
+    [SerializeField] Image markerLayer;
+    Texture2D markerTexture;
+    const float markerInkAlpha = 0.9f; // less opaque parts of the texture are gaps
+
     [Header("brush cursor")] // pixelated, outlines are one canvas pixel wide
     [SerializeField] Color eraserOutlineColor = Color.black;
     [SerializeField] Color markerOutlineColor = Color.black; // the marker color can be close to the drawing, the outline shows the brush edge
@@ -54,8 +60,8 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     // tool sounds: loop while the tool is moving, pause when it stops, every new drawing starts them from the beginning
     readonly ToolSound pencilSFX = new ToolSound { name = "PencilDrawingSFX", volume = 1f };
-    readonly ToolSound markerSFX = new ToolSound { name = "MarkerDrawingSFX", volume = 1f };
-    readonly ToolSound eraserSFX = new ToolSound { name = "EraserSFX", volume = 1f };
+    readonly ToolSound markerSFX = new ToolSound { name = "MarkerDrawingSFX", volume = 0.6f };
+    readonly ToolSound eraserSFX = new ToolSound { name = "EraserSFX", volume = 0.6f };
     const float soundHold = 0.1f; // seconds the tool can stay still before the sound pauses
     ToolSound playingSound; // the last used one
     float lastToolMove;
@@ -110,6 +116,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
         // Assign the texture to the RawImage
         canvasImage.texture = drawingTexture;
+        markerTexture = (useMarkerTexture && markerLayer != null && markerLayer.sprite != null) ? Readable(markerLayer.sprite.texture) : null;
 
         // setting default brush size
         currentBrushSize = smallBrushSize;
@@ -422,9 +429,9 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     }
 
     /// <summary>
-    /// Paints a brush dot. With keepPencilOnTop pixels already drawn with the pencil (primary color) are left untouched
+    /// Paints a brush dot. The marker only paints where its texture has ink and leaves the pencil (primary color) untouched
     /// </summary>
-    private void PaintPixels(int x, int y, Color colorToPaint, bool keepPencilOnTop = false)
+    private void PaintPixels(int x, int y, Color colorToPaint, bool isMarker = false)
     {
         int radiusSquared = currentBrushSize * currentBrushSize;
 
@@ -439,7 +446,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
                     if (pX >= 0 && pX < textureSize && pY >= 0 && pY < textureSize)
                     {
-                        if (keepPencilOnTop && IsPencilPixel(drawingTexture.GetPixel(pX, pY))) continue;
+                        if (isMarker && (!HasMarkerInk(pX, pY) || IsPencilPixel(drawingTexture.GetPixel(pX, pY)))) continue;
                         drawingTexture.SetPixel(pX, pY, colorToPaint);
                     }
                 }
@@ -448,15 +455,17 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         drawingTexture.Apply();
     }
 
+    bool HasMarkerInk(int x, int y) => markerTexture == null || GetLayerAlpha(markerTexture, x, y) >= markerInkAlpha;
+
     bool IsPencilPixel(Color pixel) => pixel.a >= 0.1f && IsColorMatch(pixel, primaryColor);
 
-    private void DrawLine(Vector2Int start, Vector2Int end, Color colorToPaint, bool keepPencilOnTop = false)
+    private void DrawLine(Vector2Int start, Vector2Int end, Color colorToPaint, bool isMarker = false)
     {
         float distance = Vector2Int.Distance(start, end);
 
         if (distance == 0)
         {
-            PaintPixels(start.x, start.y, colorToPaint, keepPencilOnTop);
+            PaintPixels(start.x, start.y, colorToPaint, isMarker);
             return;
         }
 
@@ -466,7 +475,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             int x = Mathf.RoundToInt(Mathf.Lerp(start.x, end.x, t));
             int y = Mathf.RoundToInt(Mathf.Lerp(start.y, end.y, t));
 
-            PaintPixels(x, y, colorToPaint, keepPencilOnTop);
+            PaintPixels(x, y, colorToPaint, isMarker);
         }
     }
 
