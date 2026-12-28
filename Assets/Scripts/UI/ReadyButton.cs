@@ -33,8 +33,8 @@ public class ReadyButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
         // the cards are arranged
         if (GameManager.instance.currentState == GameState.PLACING) RatBuddy.instance.ClearHint("ArrangeHint", "ArrangeProtectHint", "ArrangeBuffHint");
 
-        // starting cards drawn in the draft go to the hand now (online they're sent before the Ready).
-        // Quick start: the first press only brings up the stickers
+        // starting cards: the first press only brings up the stickers,
+        // the second one puts the cards in the hand (online they're sent before the Ready)
         if (GameManager.instance.managerUI.workshop.DraftReadyPressed()) return;
 
         // online the press goes to the server first, both games apply it when it comes back (MatchNetwork)

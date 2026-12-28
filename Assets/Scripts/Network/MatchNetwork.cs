@@ -7,7 +7,7 @@ using UnityEngine;
 public enum CommandType : byte
 {
     Ready,          // ready button ("Finish placing", workshop "Ready")
-    PickColor,      // workshop pencil color
+    PickColor,      // match start pencil color
     CreateCard,     // workshop made a card
     DiscardFromHand, // workshop: card destroyed for a coin
     PlayCard,       // placing: card from hand to a lane
@@ -16,10 +16,9 @@ public enum CommandType : byte
     AddSticker,     // workshop: sticker put on a card in hand
     Arrange,        // arranging: final order of the field (sent right before Ready)
     Attack,         // battle: attacking card + target
-    Choice,         // battle: card picked when a sticker asks (Phantom, Seer guess, hide and swap), -1 = skipped
+    Choice,         // battle: card picked when a sticker asks (Seer guess, hide and swap, Lock, Joker scramble), -1 = skipped
     AttackStart,    // battle: card dragged out to attack, its unit comes out (target comes later with Attack)
-    AttackCancel,   // battle: the attacker went back before a target was picked
-    DraftPick       // workshop: empty card taken from the shared starting pool
+    AttackCancel    // battle: the attacker went back before a target was picked
 }
 
 /// <summary>
@@ -37,7 +36,6 @@ public struct MatchCommand
     public int index;           // DiscardFromHand, PlayCard, AddSticker: card in hand. CreateCard: unit preset (CardDatabase.GetAllPresets), -1 = drawing
                                 // ChooseTarget: unit in ExecuteManager.targetOptions. StopDice: how many dice
                                 // Attack: attacking card in the sender's cardsOnField. Choice: option, -1 = skipped
-                                // DraftPick: card in the draft pool
     public int lane;            // PlayCard: field in Player.fields. Attack: target in the other player's cardsOnField
     public int[] order;         // Arrange: for every field position, the card's place in the round start order
     public string cardName;     // CreateCard
@@ -46,7 +44,6 @@ public struct MatchCommand
     public Color color;         // PickColor: player color. CreateCard: second color
     public byte[] layer1;       // CreateCard: drawing layers as PNG
     public byte[] layer2;
-    public byte[] layer3;       // CreateCard: paper shape, null = none
 }
 
 /// <summary>
@@ -226,13 +223,16 @@ public class MatchNetwork : NetworkBehaviour
         SendCommand(new MatchCommand { type = CommandType.StopDice, index = count });
     }
 
-    // Workshop results: the sender's game applies them right away (the workshop only changes your own hand),
-    // the commands are only applied by the other game
-
+    /// <summary>
+    /// Match start color, applied by both games when it comes back (WorkshopColorSelect.ApplyPick)
+    /// </summary>
     public void SendPickColor(Color color)
     {
         SendCommand(new MatchCommand { type = CommandType.PickColor, color = color });
     }
+
+    // Workshop results: the sender's game applies them right away (the workshop only changes your own hand),
+    // the commands are only applied by the other game
 
     /// <summary>
     /// preset = the unit preset used when the canvas was empty, otherwise layers = the drawing
@@ -254,7 +254,6 @@ public class MatchNetwork : NetworkBehaviour
         {
             command.layer1 = layers[0].EncodeToPNG();
             command.layer2 = layers[1].EncodeToPNG();
-            if (layers.Length > 2 && layers[2] != null) command.layer3 = layers[2].EncodeToPNG();
         }
 
         SendCommand(command);
@@ -297,14 +296,6 @@ public class MatchNetwork : NetworkBehaviour
     public void SendAttackCancel()
     {
         SendCommand(new MatchCommand { type = CommandType.AttackCancel });
-    }
-
-    /// <summary>
-    /// Draft picks are applied by both games when they come back, so both see the picks in the same order
-    /// </summary>
-    public void SendDraftPick(int poolIndex)
-    {
-        SendCommand(new MatchCommand { type = CommandType.DraftPick, index = poolIndex });
     }
 
     void SendCommand(MatchCommand command)
@@ -378,8 +369,8 @@ public class MatchNetwork : NetworkBehaviour
         if (command.type == CommandType.ChooseTarget) return gm.executeManager.targetOptions != null;
         if (command.type == CommandType.Choice) return FightManager.instance.WaitingForChoice;
 
-        // picks wait until this game's draft has started too (the rat can still be talking here)
-        if (command.type == CommandType.DraftPick) return gm.managerUI.workshop.draft.IsDrafting;
+        // colors are picked at the same time, right at the match start
+        if (command.type == CommandType.PickColor) return true;
 
         // own commands were made on our turn, so they fit right away
         if (command.seat == GameData.localSeat) return true;
@@ -426,8 +417,9 @@ public class MatchNetwork : NetworkBehaviour
                 if (p.isRemote) D6.StopDice(p, command.index);
                 break;
 
+            // both games, so a color both players picked goes to whoever the server got first
             case CommandType.PickColor:
-                if (p.isRemote) ApplyPickColor(command, p);
+                gm.managerUI.workshop.colorSelect.ApplyPick(p, command.color);
                 break;
 
             case CommandType.CreateCard:
@@ -461,10 +453,6 @@ public class MatchNetwork : NetworkBehaviour
 
             case CommandType.AttackCancel:
                 FightManager.instance.ApplyAttackCancel(p);
-                break;
-
-            case CommandType.DraftPick:
-                gm.managerUI.workshop.draft.ApplyPick(p, command.index);
                 break;
         }
     }
@@ -513,12 +501,6 @@ public class MatchNetwork : NetworkBehaviour
         executeManager.effectTarget = executeManager.targetOptions[command.index];
     }
 
-    void ApplyPickColor(MatchCommand command, Player p)
-    {
-        p.playerColor = command.color;
-        p.powerCounter.RefreshColor();
-    }
-
     void ApplyCreateCard(MatchCommand command, Player p)
     {
         GameManager gm = GameManager.instance;
@@ -528,7 +510,7 @@ public class MatchNetwork : NetworkBehaviour
 
         Sprite[] sprites = (command.index >= 0)
             ? gm.cardDatabase.GetAllPresets()[command.index].sprite
-            : new Sprite[] { PngToSprite(command.layer1), PngToSprite(command.layer2), PngToSprite(command.layer3) };
+            : new Sprite[] { PngToSprite(command.layer1), PngToSprite(command.layer2) };
 
         CreatureObj cardData = gm.cardGenerator.ConstructNewCard(command.cardName, sprites, new Sticker(ability, command.onRight), command.color);
         gm.cardGenerator.CreateCard(cardData, p);

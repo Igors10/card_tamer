@@ -71,6 +71,16 @@ public class Card : MonoBehaviour
     static Card aimedCard; // opponent card under the mouse while you pick a target
     Transform aimParent; // row the aimed card was in
 
+    [Header("Phantom")]
+    [SerializeField] Color phantomTint = new Color(0.6f, 0.35f, 0.9f);
+    [SerializeField, Range(0f, 1f)] float phantomTintAmount = 0.5f; // background and unit sprites blend this much towards the tint
+    [SerializeField] GameObject phantomSparkles; // light specks floating over the phantom copy
+    [HideInInspector] public bool phantomRevealed; // the opponent sees the phantom look too (its phantom power triggered)
+    bool phantomLookShown;
+    Unit phantomTintedUnit; // the fighting unit gets the tint too
+    Color backgroundRestColor;
+    bool backgroundRestSaved;
+
     [Header("flip")]
     [SerializeField] float flipTime = 0.3f; // the card turns over when its shown side changes (back <-> front)
     float flipScaleX = 1f; // squashes the visual sideways on top of the hover/drag scale
@@ -113,6 +123,8 @@ public class Card : MonoBehaviour
     readonly List<TextMeshProUGUI> buffIndicators = new List<TextMeshProUGUI>();
     readonly List<string> buffTexts = new List<string>();
     readonly List<string> shownBuffTexts = new List<string>();
+    [SerializeField] float bonusPitchStep = 0.1f; // every next power change on this card plays its sound this much higher
+    int bonusCount; // animated power changes (base roll and modifiers) since the card entered play
 
     [Header("Gameplay")]
     [HideInInspector] public int currentPower = 0;
@@ -156,6 +168,7 @@ public class Card : MonoBehaviour
         Drag();
         AnimateHandLayout();
         AnimateVisual();
+        RefreshPhantomLook();
         RefreshBuffIndicators();
         if (WantsCompactStickers() != compactStickers) SetStickersCompact(!compactStickers);
     }
@@ -369,8 +382,8 @@ public class Card : MonoBehaviour
         Transform visual = cardVisual.transform;
 
         // scale and raise
-        // arranging: hovered cards only grow, they stay in the row (right click zooms them for reading)
-        bool raised = (hovered && GameManager.instance.currentState != GameState.PLACING) || isDragged;
+        // arranging: hovered and dragged cards only grow, they stay at the cursor height (right click zooms them for reading)
+        bool raised = (hovered || isDragged) && GameManager.instance.currentState != GameState.PLACING;
         // visual is a child of the card, so its scale is relative to the card root
         Vector3 targetScale = (isDragged) ? visualRestScale * 1.2f * dragLiftScale : (hovered || targeted) ? visualRestScale * 1.2f : visualRestScale;
         Vector3 targetPosition = (raised) ? transform.InverseTransformVector(new Vector3(0f, highlightOffsetY, 0f)) : Vector3.zero;
@@ -408,6 +421,28 @@ public class Card : MonoBehaviour
             dragShadow.rectTransform.localPosition = shadowRestPosition + (Vector3)dragShadowOffset * dragLift;
             SetShadowAlpha(dragShadowAlpha * dragLift);
         }
+    }
+
+    /// <summary>
+    /// Phantom copy: background and unit sprites tinted purple, light specks float over it.
+    /// Its owner always sees it, the opponent once its phantom power triggered
+    /// </summary>
+    void RefreshPhantomLook()
+    {
+        bool show = isPhantom && (player == GameManager.instance.player || phantomRevealed);
+        Unit fightingUnit = show ? unit : null;
+        if (show == phantomLookShown && fightingUnit == phantomTintedUnit) return;
+
+        if (!backgroundRestSaved) { backgroundRestColor = cardBackground.color; backgroundRestSaved = true; }
+        float amount = show ? phantomTintAmount : 0f;
+        cardBackground.color = Color.Lerp(backgroundRestColor, phantomTint, amount);
+        cardSprite.SetTint(phantomTint, amount);
+        if (phantomTintedUnit != null && phantomTintedUnit != fightingUnit) phantomTintedUnit.sprite.SetTint(phantomTint, 0f);
+        if (fightingUnit != null) fightingUnit.sprite.SetTint(phantomTint, amount);
+        if (phantomSparkles != null) phantomSparkles.SetActive(show);
+
+        phantomLookShown = show;
+        phantomTintedUnit = fightingUnit;
     }
 
     void SetShadowAlpha(float alpha)
@@ -761,8 +796,7 @@ public class Card : MonoBehaviour
     /// <summary>
     /// The local player doesn't know this card (opponent's face down card)
     /// </summary>
-    public bool HiddenFromLocalPlayer => unknownCard || (faceDown && player != GameManager.instance.player);
-    [HideInInspector] public bool unknownCard; // workshop draft: face down empty card, nobody knows its sticker (picker sees it after picking)
+    public bool HiddenFromLocalPlayer => faceDown && player != GameManager.instance.player;
 
     void RefreshFace()
     {
@@ -834,8 +868,8 @@ public class Card : MonoBehaviour
             if (transform.parent == aimParent) transform.SetSiblingIndex(hierarchyIndex);
         }
 
-        // picking a card: the options glow, the hovered one gets highlighted
-        if (IsPickOption)
+        // picking a card: the options glow, the hovered one gets highlighted (with an arrow it's aimed at like an attack target instead)
+        if (IsPickOption && !(FightManager.instance != null && FightManager.instance.AimingChoice))
         {
             HighlightCard(mouseOver);
             if (!mouseOver) CardGlow(true);
@@ -977,7 +1011,6 @@ public class Card : MonoBehaviour
         if (!isDragged) return;
 
         isDragged = false;
-        //AudioManager.instance.PlaySFX("Paper1SFX");
         OnHover(false);
         GameManager.instance.handManager.activeCard = null;
 
@@ -986,14 +1019,20 @@ public class Card : MonoBehaviour
             // the card takes the place where it was dropped
             case GameState.PLACING:
                 GameManager.instance.handManager.ReorderField(player);
+                PlayPutDownSound();
                 break;
 
             // dragged up out of the field: attacks, otherwise goes back to its place
             case GameState.BATTLING:
-                if (!FightManager.instance.TryStartAttack(this)) GameManager.instance.handManager.UpdateHandVisuals(player);
+                if (FightManager.instance.TryStartAttack(this)) break;
+                GameManager.instance.handManager.UpdateHandVisuals(player);
+                PlayPutDownSound();
                 break;
         }
     }
+
+    // same as picking the card up, higher (not when the card gets played)
+    void PlayPutDownSound() => AudioManager.instance.PlaySFX("Paper1SFX", 0.75f, 1.3f);
 
     /// <summary>
     /// Clicked: picks this card as the attack target if one is being chosen
@@ -1061,6 +1100,7 @@ public class Card : MonoBehaviour
     {
         // base power comes from the d6 roll in the fight (AddBasePower), the rest from stickers
         startingPower = 0;
+        bonusCount = 0;
         GainPower(0, false);
     }
 
@@ -1072,13 +1112,21 @@ public class Card : MonoBehaviour
     /// <summary>
     /// Base power from the d6 roll: it counts as starting power, so no gain juice and no buff outline
     /// </summary>
-    public void AddBasePower(int power)
+    /// <summary>
+    /// Base power (the base roll): no buff outline, animated: pops with particles and sound like a bonus
+    /// </summary>
+    public void AddBasePower(int power, bool animated = false)
     {
         startingPower += power;
-        GainPower(power, false);
+        ChangePower(power, animated);
     }
 
-    public void GainPower(int power, bool animated = true)
+    /// <summary>
+    /// A modifier changes the power
+    /// </summary>
+    public void GainPower(int power, bool animated = true) => ChangePower(power, animated);
+
+    void ChangePower(int power, bool animated)
     {
         Debug.Log("Card: " + cardData.name + "gains " + power + " power.");
 
@@ -1089,9 +1137,10 @@ public class Card : MonoBehaviour
             Animations.instance.PopAnim(unit.powerValue.gameObject, 0.4f, 0.3f);
             unit.PlayPowerChangeVFX(power);
 
-            // Playing buff/debuff sfx
+            // Playing buff/debuff sfx, every next power change on this card (base roll included) a bit higher
             string buffSFXname = (power > 0) ? "BuffSFX" : "DebuffSFX";
-            AudioManager.instance.PlaySFX(buffSFXname, 0.5f);
+            AudioManager.instance.PlaySFX(buffSFXname, 0.5f, 1f + bonusCount * bonusPitchStep);
+            bonusCount++;
         }
 
         currentPower += power;
@@ -1148,6 +1197,7 @@ public class Card : MonoBehaviour
         // regenerating all health and resetting the power
         currentPower = 0;
         auraPower = 0;
+        bonusCount = 0;
         specialCostPaid = false;
         destroyedCardThisRound = false;
         onDisplay = false;

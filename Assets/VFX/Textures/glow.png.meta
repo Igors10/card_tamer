@@ -1,15 +1,15 @@
 fileFormatVersion: 2
-guid: 344e05aa96f490a48925c6f403a2ec68
+guid: 0c19406b4f823e841b52fe216ce7a568
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 1013559324253733898
-    second: predator_3_0
+      213: -2095641726186779527
+    second: glow_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
     mipMapMode: 0
-    enableMipMap: 0
+    enableMipMap: 1
     sRGBTexture: 1
     linearTexture: 0
     fadeOut: 0
@@ -24,7 +24,7 @@ TextureImporter:
     heightScale: 0.25
     normalMapFilter: 0
     flipGreenChannel: 0
-  isReadable: 1
+  isReadable: 0
   streamingMipmaps: 0
   streamingMipmapsPriority: 0
   vTOnly: 0
@@ -75,7 +75,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 0
+    textureCompression: 1
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -100,13 +100,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: predator_3_0
+      name: glow_0
       rect:
         serializedVersion: 2
-        x: 63
-        y: 213
-        width: 385
-        height: 85
+        x: 1
+        y: 1
+        width: 126
+        height: 126
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -115,8 +115,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: a04cde8d5d2e01e00800000000000000
-      internalID: 1013559324253733898
+      spriteID: 97c862604f8cae2e0800000000000000
+      internalID: -2095641726186779527
       vertices: []
       indices: 
       edges: []
@@ -135,7 +135,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      predator_3_0: 1013559324253733898
+      glow_0: -2095641726186779527
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

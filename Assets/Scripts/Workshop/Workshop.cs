@@ -20,7 +20,7 @@ public class Workshop : MonoBehaviour
     [SerializeField] GameObject abilitySelectUI;
     [SerializeField] GameObject canvasUI;
     [SerializeField] WorkshopOption[] abilityOption = new WorkshopOption[2];
-    public WorkshopDraft draft; // starting cards are picked in turns, then drawn
+    public WorkshopDraft draft; // card making screen: starting cards and shop cards
     [SerializeField] TMP_InputField nameInput;
     [HideInInspector] public Sticker chosenAbility; // base sticker of the new card
     Sticker chosenSticker; // sticker bought in the shop, waiting for a card
@@ -73,6 +73,7 @@ public class Workshop : MonoBehaviour
     [SerializeField] GameObject workshopHintObj;
     [SerializeField] TextMeshProUGUI workshopHintText;
     [SerializeField] GameObject colorSelectUI;
+    public WorkshopColorSelect colorSelect => colorSelectUI.GetComponent<WorkshopColorSelect>();
 
     [Header("workshop animation")]
     [SerializeField] GameObject background;
@@ -112,9 +113,7 @@ public class Workshop : MonoBehaviour
         titleRestScale = title.transform.localScale;
         hintRestPos = workshopHintObj.transform.localPosition;
 
-        // online the colors were picked in the lobby, the workshop starts with making cards (see WorkshopTitleDone)
-        if (GameManager.instance.playerConfig.offlineMatch) WorkshopColorSelect();
-        else colorSelectUI.SetActive(false);
+        WorkshopColorSelect();
     }
 
     /// <summary>
@@ -250,7 +249,7 @@ public class Workshop : MonoBehaviour
         colorSelectUI.SetActive(false);
         GameManager.instance.managerUI.EnableWorkshop(true, false);
 
-        // both players pick empty cards in turns (the bot makes its hand from its picks), then draw on them
+        // blank cards to draw, name and put stickers on (the bot gets a random hand)
         startingSequence = true;
         GameManager.instance.gameStateUI[(int)GameState.BUYING].SetActive(false);
         GameManager.instance.readyButton.gameObject.SetActive(false);
@@ -258,12 +257,12 @@ public class Workshop : MonoBehaviour
         abilitySelectUI.SetActive(false);
         canvasUI.SetActive(false);
         startingMinionCounter.gameObject.SetActive(false);
-        draft.StartDraft(this); // first match: the rat's welcome and card making tutorial start there
+        draft.StartStartingCards(this); // first match: the rat's welcome and card making tutorial start there
     }
 
     /// <summary>
-    /// Ready pressed: the starting cards drawn in the draft go to the hand (does nothing outside the starting sequence).
-    /// True = the press only moved the quick start on to the stickers, it isn't a Ready
+    /// Ready pressed: the drawn starting cards go to the hand (does nothing outside the starting sequence).
+    /// True = the press only moved on to the stickers, it isn't a Ready
     /// </summary>
     public bool DraftReadyPressed()
     {
@@ -296,9 +295,8 @@ public class Workshop : MonoBehaviour
         startingMinionCounter.gameObject.SetActive(false);
 
         // last picked color, the bot never has the same one
-        List<Color> colors = GameManager.instance.cardDatabase.allPlayerColors;
-        player.playerColor = colors[GameData.GetColorIndex(colors.Count)];
-        player.powerCounter.RefreshColor();
+        CardDatabase database = GameManager.instance.cardDatabase;
+        player.SetColor(database.allPlayerColors[GameData.GetColorIndex(database.PickableColorCount)]);
         Player opponent = GameManager.instance.opponent;
         if (opponent.isAI && opponent.playerColor == player.playerColor) opponent.AIplayer.PickColor();
 
@@ -317,15 +315,6 @@ public class Workshop : MonoBehaviour
         workshopHintText.text = newHintText;
     }
 
-    /// <summary>
-    /// Called once the "Workshop" intro text is gone. Online there's no color select here, making cards starts right away
-    /// (the rat's welcome plays on the card making screen)
-    /// </summary>
-    public void WorkshopTitleDone()
-    {
-        if (!GameManager.instance.playerConfig.offlineMatch) LaunchStartingSequence();
-    }
-
     public void WorkshopColorSelect()
     {
         colorSelectUI.SetActive(true);
@@ -334,7 +323,7 @@ public class Workshop : MonoBehaviour
 
     /// <summary>
     /// Shop slot bought: the card making screen with one empty card, then 3 stickers to pick from
-    /// (basic: the attack sticker + 2 random ones, special: 3 random special stickers)
+    /// (basic: the color's guaranteed sticker + 2 random ones, special: 3 random special stickers)
     /// </summary>
     public void StartShopCard(bool special)
     {
@@ -432,7 +421,7 @@ public class Workshop : MonoBehaviour
         // online the other game puts the same sticker on the same card
         if (!GameManager.instance.playerConfig.offlineMatch) MatchNetwork.instance.SendAddSticker(player.cardsInHand.IndexOf(card), chosenSticker);
         card.AddSticker(chosenSticker);
-        AudioManager.instance.PlaySFX("StickerOnSFX");
+        AudioManager.instance.PlaySFX("Paper3SFX");
 
         // showing the card with its new sticker, then back to the shop
         PresentNewCard(card.cardData);
@@ -457,7 +446,6 @@ public class Workshop : MonoBehaviour
     {
         // enalbing the drawing canvas gameObject
         canvasUI.SetActive(true);
-        AudioManager.instance.PlaySFX("Paper2SFX");
 
         ShowCreationStep(false);
         ShowSticker(stickerReminder, chosenAbility);
@@ -499,7 +487,6 @@ public class Workshop : MonoBehaviour
         Sprite[] sprites = new Sprite[canvasTextures.Length];
         for (int i = 0; i < sprites.Length; i++)
         {
-            // the shape layer is bigger than the drawing layers
             if (canvasTextures[i] != null) sprites[i] = Sprite.Create(canvasTextures[i], new Rect(0, 0, canvasTextures[i].width, canvasTextures[i].height), new Vector2(0.5f, 0.5f));
         }
         return sprites;
@@ -516,9 +503,15 @@ public class Workshop : MonoBehaviour
         // switching to drawing UI
         abilitySelectUI.SetActive(false);
         EnableDrawingCanvas();
+    }
 
-        // the canvas starts without a paper shape (the shape button adds one)
-        drawingCanvas.SetShape(null);
+    /// <summary>
+    /// Puts a card's art back on the open canvas to edit it. madeFrom = gallery drawing or premade card it came from (then it isn't saved as a new one)
+    /// </summary>
+    public void EditDrawing(Sprite[] art, UnitPreset madeFrom)
+    {
+        drawingCanvas.LoadLayers(art, false);
+        loadedGalleryPreset = madeFrom;
     }
 
     void PresentNewCard(CreatureObj newCardData)
@@ -610,7 +603,7 @@ public class Workshop : MonoBehaviour
     }
 
     /// <summary>
-    /// Drawing-only canvas (starting cards without paper shapes) is done: the art goes to the draft screen card.
+    /// Drawing-only canvas (starting and shop cards) is done: the art goes to the draft screen card.
     /// Empty canvas = a random premade card (its name is used if the card isn't named yet)
     /// </summary>
     void FinishDraftDrawing()
@@ -633,12 +626,12 @@ public class Workshop : MonoBehaviour
         else
         {
             sprites = GetCanvasSprites();
-            if (loadedGalleryPreset != null) { usedGalleryPresets.Add(loadedGalleryPreset); suggestedName = loadedGalleryPreset.unitName; }
+            if (loadedGalleryPreset != null) suggestedName = loadedGalleryPreset.unitName;
         }
 
         canvasUI.SetActive(false);
-        // new drawings are saved to the gallery on Ready, once they have a name
-        draft.ArtDrawn(sprites, artColor, preset, layers, suggestedName, preset == null && loadedGalleryPreset == null);
+        // new drawings are saved to the gallery on Ready (only the final version), edited gallery drawings aren't
+        draft.ArtDrawn(sprites, artColor, preset, layers, suggestedName, (preset == null) ? loadedGalleryPreset : null);
     }
 
     /// <summary>
@@ -736,7 +729,7 @@ public class Workshop : MonoBehaviour
         Directory.CreateDirectory(spriteFolderPath);
         Directory.CreateDirectory(presetFolderPath);
 
-        // pencil, marker and the paper shape if there is one
+        // pencil, marker
         string[] layerPaths = new string[cardTextureArray.Length];
         for (int i = 0; i < layerPaths.Length; i++) layerPaths[i] = $"{spriteFolderPath}{cardName}_{i + 1}.png";
         string presetFilePath = $"{presetFolderPath}{cardName}.asset";
@@ -748,7 +741,7 @@ public class Workshop : MonoBehaviour
         AssetDatabase.Refresh();
 
         // 4. Set import settings for the layer PNGs
-        for (int i = 0; i < layerPaths.Length; i++) ConfigureSpriteImporter(layerPaths[i], i == 2); // paper shape is smooth, the drawing is pixelated
+        for (int i = 0; i < layerPaths.Length; i++) ConfigureSpriteImporter(layerPaths[i]);
 
         // Refresh database again to ensure Sprite sub-assets are generated
         AssetDatabase.Refresh();
@@ -784,7 +777,7 @@ public class Workshop : MonoBehaviour
     }
 
     // Helper method to keep importer logic clean
-    private void ConfigureSpriteImporter(string filePath, bool smooth = false)
+    private void ConfigureSpriteImporter(string filePath)
     {
 #if UNITY_EDITOR
         TextureImporter importer = (TextureImporter)AssetImporter.GetAtPath(filePath);
@@ -792,7 +785,7 @@ public class Workshop : MonoBehaviour
         {
             importer.textureType = TextureImporterType.Sprite; // [cite: 232]
             importer.spriteImportMode = SpriteImportMode.Single;
-            importer.filterMode = smooth ? FilterMode.Bilinear : FilterMode.Point;
+            importer.filterMode = FilterMode.Point; // the drawing is pixelated
             importer.isReadable = true; // needed to load the drawing back onto the canvas
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.SaveAndReimport();

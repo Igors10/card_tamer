@@ -99,6 +99,15 @@ public class PowerUpEffect : AbilityEffect
     {
         // random amounts come from GameRandom, so online both games get the same power
         int power = (maxAmount > amount) ? GameRandom.Range(amount, maxAmount + 1) : amount;
+
+        // Phantom: the opponent sees which one is the phantom right before it gets its power
+        if (condition == PowerUpCondition.IsPhantom && !ctx.self.card.phantomRevealed)
+        {
+            ctx.self.card.phantomRevealed = true;
+            Animations.instance.PopAnim(ctx.self.card.gameObject, 0.3f, 0.25f);
+            AudioManager.instance.PlaySFX("EffectSFX");
+            yield return Animations.instance.StepPause(0.4f);
+        }
         yield return FightManager.instance.AddPower(ctx.self, power);
     }
 }

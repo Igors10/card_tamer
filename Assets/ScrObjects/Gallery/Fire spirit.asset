@@ -15,5 +15,4 @@ MonoBehaviour:
   sprite:
   - {fileID: 21300000, guid: 7c724fd7b617ce3468f6ffc0b96272b9, type: 3}
   - {fileID: 21300000, guid: 223ba3205b4c9c644923e948b5d82669, type: 3}
-  - {fileID: 21300000, guid: 3bca639978f967f46917c9a2a86210da, type: 3}
   unitName: Fire spirit

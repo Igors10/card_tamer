@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 3bca639978f967f46917c9a2a86210da
+guid: 248e7b4b048a0544c9378399c6dec460
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -3110534842560130441
-    second: Fire spirit_3_0
+      213: 2203665542200742797
+    second: white board background_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -24,7 +24,7 @@ TextureImporter:
     heightScale: 0.25
     normalMapFilter: 0
     flipGreenChannel: 0
-  isReadable: 1
+  isReadable: 0
   streamingMipmaps: 0
   streamingMipmapsPriority: 0
   vTOnly: 0
@@ -51,7 +51,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 100
+  spritePixelsToUnits: 200
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -75,7 +75,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 0
+    textureCompression: 1
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -100,13 +100,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Fire spirit_3_0
+      name: white board background_0
       rect:
         serializedVersion: 2
-        x: 125
-        y: 63
-        width: 261
-        height: 385
+        x: 0
+        y: 0
+        width: 3072
+        height: 2048
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -115,8 +115,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 7725abf7a0925d4d0800000000000000
-      internalID: -3110534842560130441
+      spriteID: d83d4a6922ef49e10800000000000000
+      internalID: 2203665542200742797
       vertices: []
       indices: 
       edges: []
@@ -135,7 +135,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      Fire spirit_3_0: -3110534842560130441
+      white board background_0: 2203665542200742797
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

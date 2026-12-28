@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Phantom
   m_EditorClassIdentifier: Assembly-CSharp::AbilityObj
   power: 2
-  abilityDescription: Has a phantom copy with +12 power
+  abilityDescription: Has a phantom copy with +9 power
   isSpecial: 1
   stickerColor: {r: 0.6039216, g: 0.6039216, b: 0.83137256, a: 1}
   hasSide: 0
@@ -40,5 +40,5 @@ MonoBehaviour:
         showPresentation: 1
         oncePerRound: 0
         condition: 10
-        amount: 12
+        amount: 9
         maxAmount: 0

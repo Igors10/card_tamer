@@ -117,7 +117,7 @@ public class LockCardEffect : AbilityEffect
 // ===== specials =====
 
 /// <summary>
-/// After a fight (attacking or defending), all of its owner's field cards turn face down and it can swap places with any of them (Bandit)
+/// After a fight (attacking or defending), all of its owner's field cards turn face down in a puff of smoke and it swaps places with a random one (Bandit)
 /// </summary>
 [System.Serializable]
 public class HideAllAndSwapEffect : AbilityEffect
@@ -129,12 +129,7 @@ public class HideAllAndSwapEffect : AbilityEffect
 
     protected override IEnumerator Execute(EffectContext ctx)
     {
-        foreach (Card card in ctx.Owner.cardsOnField)
-        {
-            if (!card.faceDown && card != ctx.self.card) ctx.self.card.stats.banditHides++;
-            card.SetFaceDown(true);
-        }
-        yield return FightManager.instance.HideAndSwap(ctx.self.card);
+        yield return FightManager.instance.HideAllAndSwap(ctx.self.card);
     }
 }
 

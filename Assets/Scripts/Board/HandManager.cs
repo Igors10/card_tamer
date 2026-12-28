@@ -27,7 +27,6 @@ public class HandManager : MonoBehaviour
     [SerializeField] RectTransform handShownPos;
     [SerializeField] RectTransform handHiddenPos;
     [SerializeField] float handHideDistance;
-    [SerializeField] float draftHandHideDistance = 90f; // workshop draft: the pool reaches low, the hand comes up only right at the bottom
     [SerializeField] float handHideDistanceVertical;
     [SerializeField] float handHideSpeed;
     [SerializeField] float roundFieldRaise = 130f; // during the round the hand (field) sits this much higher
@@ -228,24 +227,22 @@ public class HandManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Arranging: the row is hidden (and can't be clicked) while the board title is on screen, then fades in
+    /// Arranging: the row is hidden (and can't be clicked) while the board title is on screen,
+    /// then the cards fly in one by one like the ransom note letters (can be dragged once they are all in)
     /// </summary>
     public IEnumerator ShowArrangeRow(bool show)
     {
         CanvasGroup group = arrangeRow.GetComponent<CanvasGroup>();
         if (group == null) group = arrangeRow.gameObject.AddComponent<CanvasGroup>();
-        group.blocksRaycasts = show;
+        group.blocksRaycasts = false;
 
         if (!show) { group.alpha = 0f; yield break; }
 
-        float t = 0;
-        while (t < arrangeRowFadeTime)
-        {
-            t += Time.deltaTime;
-            group.alpha = Mathf.Clamp01(t / arrangeRowFadeTime);
-            yield return null;
-        }
+        LettersFlyOff flyIn = arrangeRow.GetComponent<LettersFlyOff>();
+        flyIn.PlayIn(); // hides the cards right away, so the row can be shown
         group.alpha = 1f;
+        while (flyIn.Playing) yield return null;
+        group.blocksRaycasts = true;
     }
 
     void OnStateTransition()
@@ -274,7 +271,7 @@ public class HandManager : MonoBehaviour
         // hides in all phases when the cursor is away from it
         // (always shown while picking a card for a new sticker, and in the round if neverHideInRound, except while cards clash or get discarded)
         bool inRound = GameManager.instance.currentState != GameState.BUYING;
-        bool clashing = FightManager.instance != null && FightManager.instance.Clashing;
+        bool clashing = FightManager.instance != null && FightManager.instance.Clashing && !FightManager.instance.ShowHandInClash;
         bool discarding = GameManager.instance.discardManager.RoundDiscarding;
         Workshop workshop = GameManager.instance.managerUI.workshop;
         bool forceShow = workshop.ChoosingStickerCard || (inRound && neverHideInRound && !clashing && !discarding);
@@ -283,8 +280,7 @@ public class HandManager : MonoBehaviour
         RectTransform handRT = hand.GetComponent<RectTransform>();
         float hideSpeed = 0f;
 
-        float showDistance = workshop.draft.IsDrafting ? draftHandHideDistance : handHideDistance;
-        bool cursorNearHand = Input.mousePosition.y < showDistance &&Mathf.Abs(hand.transform.position.x - Input.mousePosition.x) < handHideDistanceVertical;
+        bool cursorNearHand = Input.mousePosition.y < handHideDistance && Mathf.Abs(hand.transform.position.x - Input.mousePosition.x) < handHideDistanceVertical;
         bool shouldShow = !forceHide && (forceShow || cursorNearHand);
 
         // a hiding hand drops the hover of your cards, or the raised card keeps jittering under the cursor

@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 
 /// <summary>
-/// Ransom note letters (children with RansomeNoteLetter) fly off towards the bottom of the screen one by one,
+/// Ransom note letters (children with RansomeNoteLetter, or all direct children with flyChildren) fly off towards the bottom of the screen one by one,
 /// each one winds up first (rises and tilts a bit) and fades away on the way down. Then the object turns off and the letters are put back.
 /// PlayIn is the same backwards: the letters appear out of thin air below their place, fly up fading in and settle into place.
 /// AutoFade plays these instead of its fades when flyInInstead / flyOffInstead are on
@@ -15,6 +15,7 @@ public class LettersFlyOff : MonoBehaviour
     [SerializeField] float windupHeight = 20f; // in the letter's parent units, rises this much before dropping
     [SerializeField] float windupTilt = 12f;
     [SerializeField] float windupSquash = 0.15f;
+    [SerializeField] bool squash = true; // off: letters keep their scale (no squash and stretch), like the arranged cards
     [SerializeField] float startSpeed = 400f; // drop speed right after the wind up
     [SerializeField] float fallAcceleration = 7000f;
     [SerializeField] float spinSpeed = 180f; // degrees per second, the other way than the wind up tilt
@@ -23,12 +24,16 @@ public class LettersFlyOff : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] float fadeStart = 0.1f;
     [Range(0f, 1f)] [SerializeField] float fadeEnd = 0.5f;
 
+    [SerializeField] bool flyChildren = false; // every direct child flies instead of only the ransom note letters (like the arranged cards)
+    [SerializeField] bool clickToFlyOff = true; // after flying in, a click makes it fly off (off: clicks only skip the fly in)
+
     [Header("sound (plays while the letters fly)")]
-    [SerializeField] string flySound = "PaperCrumblingSFX";
+    [SerializeField] string flySound = "PaperCrumblingSFX"; // empty = silent (color select pencils)
     [SerializeField] float flySoundVolume = 0.3f;
     AudioSource flySoundSource;
 
     public bool Playing { get; private set; }
+    public System.Action<int> letterAppears; // flying in: a letter starts showing up (0 = first one), not called for skipped ones
 
     readonly List<(RectTransform letter, Vector3 position, Quaternion rotation, Vector3 scale)> restStates = new List<(RectTransform, Vector3, Quaternion, Vector3)>();
 
@@ -61,6 +66,7 @@ public class LettersFlyOff : MonoBehaviour
 
         if (flyingOff) gameObject.SetActive(false);
         else if (Playing) skipIn = true;
+        else if (!clickToFlyOff) return;
         else if (!TryGetComponent(out AutoFade fade)) Play();
         else if (fade.FlyOffInstead) fade.FadeOut();
     }
@@ -73,23 +79,22 @@ public class LettersFlyOff : MonoBehaviour
         Canvas canvas = GetComponentInParent<Canvas>().rootCanvas;
         Camera cam = (canvas.renderMode == RenderMode.ScreenSpaceOverlay) ? null : canvas.worldCamera;
 
-        RansomeNoteLetter[] letters = GetComponentsInChildren<RansomeNoteLetter>();
+        List<RectTransform> letters = GetLetters();
 
         // flying in: all letters are hidden until their turn, starting next frame
         // (when the object just turned on, the letters' own OnEnable hasn't run yet)
         if (flyingIn)
         {
-            foreach (RansomeNoteLetter letter in letters) Group((RectTransform)letter.transform).alpha = 0f;
+            foreach (RectTransform letter in letters) Group(letter).alpha = 0f;
             yield return null;
         }
 
         // saving where every letter rests (put back when the object turns off)
         restStates.Clear();
-        foreach (RansomeNoteLetter letter in letters)
+        foreach (RectTransform letter in letters)
         {
-            letter.StopAllCoroutines(); // the letter's shake would fight the flight
-            RectTransform rect = (RectTransform)letter.transform;
-            restStates.Add((rect, rect.localPosition, rect.localRotation, rect.localScale));
+            if (letter.TryGetComponent(out RansomeNoteLetter ransomLetter)) ransomLetter.StopAllCoroutines(); // the letter's shake would fight the flight
+            restStates.Add((letter, letter.localPosition, letter.localRotation, letter.localScale));
         }
 
         // left to right on screen, whatever the order in the hierarchy
@@ -101,11 +106,12 @@ public class LettersFlyOff : MonoBehaviour
         else
         {
             StopFlySound();
-            flySoundSource = AudioManager.instance.PlayLoopingSFX(flySound, flySoundVolume);
+            if (flySound != "") flySoundSource = AudioManager.instance.PlayLoopingSFX(flySound, flySoundVolume);
         }
         List<Coroutine> flights = new List<Coroutine>();
         foreach (var rest in restStates)
         {
+            if (flyingIn && !skipIn) letterAppears?.Invoke(flights.Count);
             flights.Add(StartCoroutine(flyingIn ? FlyLetterIn(rest.letter, cam) : FlyLetterOff(rest.letter, cam)));
             for (float wait = 0; wait < letterInterval && !skipIn; wait += Time.deltaTime) yield return null;
         }
@@ -120,8 +126,6 @@ public class LettersFlyOff : MonoBehaviour
             yield break;
         }
 
-        // in place: the letters shake again if they do
-        foreach (var rest in restStates) rest.letter.GetComponent<RansomeNoteLetter>().ResumeShake();
         restStates.Clear();
         Playing = false;
     }
@@ -185,6 +189,23 @@ public class LettersFlyOff : MonoBehaviour
         letter.localPosition = rest.position;
         letter.localRotation = rest.rotation;
         letter.localScale = rest.scale;
+
+        // in place: the letter shakes again right away (if it does), not waiting for the others
+        if (letter.TryGetComponent(out RansomeNoteLetter ransomLetter)) ransomLetter.ResumeShake();
+    }
+
+    /// <summary>
+    /// Ransom note letters, or every active direct child when flyChildren is on
+    /// </summary>
+    List<RectTransform> GetLetters()
+    {
+        List<RectTransform> letters = new List<RectTransform>();
+        if (flyChildren)
+        {
+            foreach (Transform child in transform) if (child.gameObject.activeSelf) letters.Add((RectTransform)child);
+        }
+        else foreach (RansomeNoteLetter letter in GetComponentsInChildren<RansomeNoteLetter>()) letters.Add((RectTransform)letter.transform);
+        return letters;
     }
 
     struct Pose
@@ -208,7 +229,7 @@ public class LettersFlyOff : MonoBehaviour
     {
         letter.localPosition = rest.position + Vector3.up * windupHeight * windupT;
         letter.localRotation = rest.rotation * Quaternion.Euler(0f, 0f, windupTilt * side * windupT);
-        Animations.instance.SetSquash(letter, rest.scale, windupSquash * windupT);
+        if (squash) Animations.instance.SetSquash(letter, rest.scale, windupSquash * windupT);
     }
 
     // pose fallT seconds after letting go (stretched, spinning, faster and faster), fading out over the last part of the way down
@@ -217,7 +238,7 @@ public class LettersFlyOff : MonoBehaviour
         float drop = startSpeed * fallT + 0.5f * fallAcceleration * fallT * fallT;
         letter.localPosition = rest.position + Vector3.up * (windupHeight - drop);
         letter.localRotation = rest.rotation * Quaternion.Euler(0f, 0f, side * (windupTilt - spinSpeed * fallT));
-        Animations.instance.SetSquash(letter, rest.scale, -windupSquash);
+        if (squash) Animations.instance.SetSquash(letter, rest.scale, -windupSquash);
 
         if (group == null) return;
         group.alpha = 1 - Mathf.InverseLerp(fadeStart, fadeEnd, WayDown(letter, cam, startTop));

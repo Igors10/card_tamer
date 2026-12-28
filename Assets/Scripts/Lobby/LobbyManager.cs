@@ -9,7 +9,7 @@ using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 /// <summary>
-/// Runs the Lobby scene UI: the connect screen and the lobby screen (two player cards with nickname and color, ready and start buttons).
+/// Runs the Lobby scene UI: the connect screen and the lobby screen (two player cards with nickname and ready state, ready and start buttons).
 /// Not networked itself, it only reads LobbyClient values and calls their ServerRpcs. Server side it also starts the match.
 /// </summary>
 public class LobbyManager : MonoBehaviour
@@ -31,7 +31,6 @@ public class LobbyManager : MonoBehaviour
     [Header("lobby screen")]
     [SerializeField] GameObject lobbyScreen;
     [SerializeField] LobbyPanel[] panels = new LobbyPanel[2]; // 0 = your own card (left), 1 = the other player's
-    [SerializeField] CardDatabase cardDatabase; // player colors
     [SerializeField] Button readyButton;
     [SerializeField] TMP_Text readyButtonText;
     [SerializeField] Button startButton;
@@ -63,7 +62,6 @@ public class LobbyManager : MonoBehaviour
         startButton.onClick.AddListener(StartButton);
         leaveButton.onClick.AddListener(LeaveButton);
         copyCodeButton.onClick.AddListener(CopyCodeButton);
-        panels[0].pencilButton.onClick.AddListener(NextColorButton);
         panels[0].nicknameField.onEndEdit.AddListener(Rename);
     }
 
@@ -272,8 +270,8 @@ public class LobbyManager : MonoBehaviour
         LobbyClient host = LobbyClient.GetBySeat(0);
         LobbyClient guest = LobbyClient.GetBySeat(1);
         LobbyClient other = (local == host) ? guest : host;
-        panels[0].Show(local, true, GetPlayerColor(local));
-        panels[1].Show(other, false, GetPlayerColor(other));
+        panels[0].Show(local, true);
+        panels[1].Show(other, false);
 
         bool bothJoined = host != null && guest != null;
         bool bothReady = bothJoined && host.ready.Value && guest.ready.Value;
@@ -297,33 +295,6 @@ public class LobbyManager : MonoBehaviour
         else if (!bothReady) hintText.text = "Waiting for both players to get ready";
         else if (localIsHost) hintText.text = "Everyone is ready!";
         else hintText.text = "Waiting for the host to start";
-    }
-
-    public int ColorCount => cardDatabase.allPlayerColors.Count;
-
-    Color GetPlayerColor(LobbyClient client)
-    {
-        List<Color> colors = cardDatabase.allPlayerColors;
-        return (client != null) ? colors[client.color.Value % colors.Count] : Color.white;
-    }
-
-    /// <summary>
-    /// Pencil on your card: next player color, like the gallery pencil. Synced to the other player through the server
-    /// </summary>
-    void NextColorButton()
-    {
-        LobbyClient local = LobbyClient.GetLocal();
-        if (local == null || matchStarting) return;
-
-        AudioManager.instance.PlaySFX("ButtonSFX");
-        // skipping the other player's color (the server checks it too)
-        LobbyClient other = LobbyClient.all.Find(client => client != local);
-        int next = (local.color.Value + 1) % ColorCount;
-        if (other != null && other.color.Value == next) next = (next + 1) % ColorCount;
-        local.SetColor(next);
-
-        // remembered for the gallery and the next lobby
-        GameData.SaveColorIndex(next);
     }
 
     /// <summary>
@@ -443,13 +414,11 @@ public class LobbyManager : MonoBehaviour
         {
             LobbyClient client = LobbyClient.GetBySeat(s);
             GameData.seatNicknames[s] = client != null ? client.nickname.Value : "";
-            GameData.seatColors[s] = GetPlayerColor(client);
         }
 
-        // fresh card config like in offline matches, with the color picked here (the board skips its color select)
+        // fresh card config like in offline matches (colors are picked at the match start)
         playerConfig.ResetCardConfig();
         playerConfig.offlineMatch = false;
-        playerConfig.playerColor = GameData.seatColors[GameData.localSeat];
 
         AudioManager.instance.PlaySFX("StartGameSFX");
         StartCoroutine(CoverScreen(null));

@@ -9,7 +9,6 @@ public class WorkshopOption : MonoBehaviour, IPointerClickHandler, IPointerEnter
     public Card card; // its own input is off, clicks land here
     Sticker sticker;
     [HideInInspector] public Workshop workshop;
-    public System.Action<WorkshopOption> onClick; // set = the draft handles the click instead of the workshop
     bool clickable = true;
 
     public Sticker Sticker => sticker;
@@ -29,7 +28,7 @@ public class WorkshopOption : MonoBehaviour, IPointerClickHandler, IPointerEnter
     public void Show(Sticker newSticker, Player player, Color secondColor, string cardName = "")
     {
         sticker = newSticker;
-        CreatureObj emptyCard = GameManager.instance.cardGenerator.ConstructNewCard(cardName, new Sprite[3], newSticker, secondColor);
+        CreatureObj emptyCard = GameManager.instance.cardGenerator.ConstructNewCard(cardName, new Sprite[2], newSticker, secondColor);
         card.AssignCardData(emptyCard, player);
     }
 
@@ -37,8 +36,7 @@ public class WorkshopOption : MonoBehaviour, IPointerClickHandler, IPointerEnter
     {
         if (!clickable) return;
         card.CardGlow(false);
-        if (onClick != null) onClick(this);
-        else workshop.PickAbilityOption(sticker);
+        workshop.PickAbilityOption(sticker);
     }
 
     // hovered cards glow (not while something is dragged over, the draft slot glows for a dragged sticker itself)

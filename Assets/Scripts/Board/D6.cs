@@ -16,6 +16,7 @@ public class D6 : MonoBehaviour
     bool rolling = false;
     int diceValue = 1;
     [SerializeField] float rollingTime;
+    [SerializeField] float botStopTime = 1.6f; // the bot stops its die after rolling this long
     [SerializeField] float pauseAfterRolling;
     [SerializeField] float diceIntervals;
     [SerializeField] float rollDistance;
@@ -33,6 +34,17 @@ public class D6 : MonoBehaviour
     [SerializeField] float sixLandMultiplier = 1.6f; // rolling a 6 lands harder
     [SerializeField] float oneShakeIntensity = 8f;
     [SerializeField] float oneShakeTime = 0.35f;
+    [Header("result")]
+    [SerializeField] TMPro.TextMeshProUGUI resultText; // the rolled number pops up over the die
+    [SerializeField] float resultPopScale = 1.8f; // starts this big and shrinks into place
+    [SerializeField] float resultPopTime = 0.2f;
+    [SerializeField] float resultRise = 50f; // then floats up this much while fading out
+    [SerializeField] float resultStayTime = 0.9f;
+    [SerializeField] UIParticleBurst starBurst; // stars fly out of the die when it lands
+    [SerializeField] float burstIntensity = 0.5f; // part of the full burst (20 stars)
+    [SerializeField] float sixBurstIntensity = 1.6f; // more stars on a 6
+    [SerializeField] float oneBurstIntensity = 0.5f; // fewer on a 1
+    [SerializeField] float powerAddDelay = 0.6f; // the result goes to the power counter this long after landing
     [Header("fading away after the roll")]
     [SerializeField] float fadeStayTime = 1f; // stays this long after landing
     [SerializeField] float fadeTime = 1.5f;
@@ -62,14 +74,8 @@ public class D6 : MonoBehaviour
     {
         Vector3 diceStartingPos = transform.position;
         Vector3 diceTargetPos = new Vector3(diceStartingPos.x, diceStartingPos.y + rollDistance, diceStartingPos.z);
-        restScale = transform.localScale;
-        spriteRestPos = sprite.rectTransform.anchoredPosition;
-        rollTime = 0f;
-        facePunch = 0f;
-        rolling = true;
-
-        // randomly picking dice values while it is rolling
-        StartCoroutine(RandomizeDiceValue());
+        // the base power die can be rolling already (it comes out with the unit)
+        StartRolling();
 
         // stopped from outside (Stop)
         if (!waitForInput)
@@ -79,7 +85,7 @@ public class D6 : MonoBehaviour
         // automatically stop the die after some time if its AI (only the final roll counts, so timing doesn't matter)
         else if (unit.card.player.isAI)
         {
-            yield return new WaitForSeconds(rollingTime);
+            yield return new WaitForSeconds(botStopTime);
             rolling = false;
         }
         // wait for input if it is player (online opponent: until their StopDice command comes)
@@ -139,9 +145,12 @@ public class D6 : MonoBehaviour
         if (GetDiceValue() == 1) sfxName = "NegativeSFX";
         //else if (GetDiceValue() == 6) sfxName = "sixRollSFX";
         AudioManager.instance.PlaySFX(sfxName);
+        ShowResult(GetDiceValue());
 
-        // adding rolled power (base roll: plain base power, power-up: number above the counter, green outline, particles)
-        if (baseRoll > 0) unit.card.AddBasePower(GetDiceValue());
+        // adding rolled power a moment after landing, like a sticker bonus (base roll: base power, no green outline. Power-up: green outline)
+        yield return new WaitForSeconds(powerAddDelay);
+        yield return unit.PowerDip();
+        if (baseRoll > 0) unit.card.AddBasePower(GetDiceValue(), true);
         else unit.card.GainPower(GetDiceValue());
 
         // little pause after rolling
@@ -150,6 +159,95 @@ public class D6 : MonoBehaviour
         // triggering event
         GameManager.instance.BroadcastOnDiceRolled(unit.card, GetDiceValue());
     }
+
+    /// <summary>
+    /// The die starts rolling just for show: nothing stops it until RollAnimation (does nothing if it's rolling already)
+    /// </summary>
+    public void StartRolling()
+    {
+        if (rolling) return;
+
+        restScale = transform.localScale;
+        spriteRestPos = sprite.rectTransform.anchoredPosition;
+        rollTime = 0f;
+        facePunch = 0f;
+        rolling = true;
+        PutResultBack();
+
+        // randomly picking dice values while it is rolling
+        StartCoroutine(RandomizeDiceValue());
+    }
+
+    /// <summary>
+    /// Landed: the number pops up over the die and stars fly out of it
+    /// </summary>
+    void ShowResult(int value)
+    {
+        if (starBurst != null)
+        {
+            float intensity = (value == 6) ? sixBurstIntensity : (value == 1) ? oneBurstIntensity : 1f;
+            UIParticleBurst burst = UIParticleBurst.Spawn(starBurst, transform.position, transform.parent, burstIntensity * intensity);
+            burst.transform.localScale = restScale; // the die's canvas is in world units, the burst is in pixels like the die
+        }
+        if (resultText != null) StartCoroutine(ResultPop(value));
+    }
+
+    IEnumerator ResultPop(int value)
+    {
+        RectTransform rect = resultText.rectTransform;
+        // saved once, a quick fade can stop the pop halfway up
+        if (!resultRestSaved) { resultRestPos = rect.anchoredPosition; resultRestSaved = true; }
+        Vector2 restPos = resultRestPos;
+        rect.anchoredPosition = restPos;
+        resultText.text = value.ToString();
+        resultText.alpha = 1f;
+        resultText.gameObject.SetActive(true);
+        // out from under the die while it shows, so it stays after the die fades away
+        rect.SetParent(transform.parent, true);
+        rect.SetAsLastSibling();
+        Vector3 startPos = rect.localPosition;
+        Vector3 riseDirection = transform.localRotation * Vector3.up * transform.localScale.y;
+
+        // pops in big and shrinks into place
+        float t = 0;
+        while (t < resultPopTime)
+        {
+            t += Time.deltaTime;
+            float coolT = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / resultPopTime), 3);
+            rect.localScale = restScale * Mathf.Lerp(resultPopScale, 1f, coolT);
+            yield return null;
+        }
+        rect.localScale = restScale;
+
+        // floats up and fades out
+        t = 0;
+        while (t < resultStayTime)
+        {
+            t += Time.deltaTime;
+            float clampedT = Mathf.Clamp01(t / resultStayTime);
+            rect.localPosition = startPos + riseDirection * resultRise * (1 - Mathf.Pow(1 - clampedT, 2));
+            resultText.alpha = 1 - Mathf.Clamp01((clampedT - 0.7f) / 0.3f);
+            yield return null;
+        }
+        PutResultBack();
+    }
+
+    /// <summary>
+    /// The number goes back under the die, hidden
+    /// </summary>
+    void PutResultBack()
+    {
+        if (resultText == null || !resultRestSaved) return;
+        RectTransform rect = resultText.rectTransform;
+        resultText.gameObject.SetActive(false);
+        rect.SetParent(transform, false);
+        rect.localScale = Vector3.one;
+        rect.localRotation = Quaternion.identity;
+        rect.anchoredPosition = resultRestPos;
+    }
+
+    Vector2 resultRestPos;
+    bool resultRestSaved;
 
     private void Update()
     {
@@ -268,6 +366,7 @@ public class D6 : MonoBehaviour
     {
         // the landing squash might still be playing, so the die has to come back in the resting state
         if (restScale != Vector3.zero) transform.localScale = restScale;
+        PutResultBack(); // a quick fade can stop the number halfway
         gameObject.SetActive(false);
     }
 

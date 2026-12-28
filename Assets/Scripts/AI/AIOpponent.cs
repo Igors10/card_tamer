@@ -38,13 +38,13 @@ public class AIOpponent : MonoBehaviour
     }
 
     /// <summary>
-    /// Random player color, never the player's (picked again when the player locks their color)
+    /// Random pickable color, never the player's (picked again when the player locks their color)
     /// </summary>
     public void PickColor()
     {
-        List<Color> colors = GameManager.instance.cardDatabase.allPlayerColors.FindAll(color => color != GameManager.instance.player.playerColor);
-        playerObj.playerColor = colors[Random.Range(0, colors.Count)];
-        playerObj.powerCounter.RefreshColor();
+        CardDatabase database = GameManager.instance.cardDatabase;
+        List<Color> colors = database.allPlayerColors.GetRange(0, database.PickableColorCount).FindAll(color => color != GameManager.instance.player.playerColor);
+        playerObj.SetColor(colors[Random.Range(0, colors.Count)]);
     }
 
     /// <summary>
@@ -61,14 +61,17 @@ public class AIOpponent : MonoBehaviour
     {
         generator = GameManager.instance.cardGenerator;
 
-        for (int i = 0; i < GameManager.instance.startingCardAmount; i++)
+        // half of the cards get the guaranteed sticker of the bot's color, the rest random ones
+        int cardAmount = GameManager.instance.startingCardAmount;
+        for (int i = 0; i < cardAmount; i++)
         {
-            AddBasic();
+            bool guaranteed = i < cardAmount / 2 && playerObj.guaranteedSticker != null;
+            AddBasic(guaranteed ? new Sticker(playerObj.guaranteedSticker, Random.value < 0.5f) : null);
         }
     }
 
     /// <summary>
-    /// New basic card with a random premade drawing, sticker = the one picked in the workshop draft (random if none)
+    /// New basic card with a random premade drawing, sticker = its base sticker (random if none)
     /// </summary>
     public void AddBasic(Sticker sticker = null)
     {

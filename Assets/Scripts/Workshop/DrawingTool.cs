@@ -39,41 +39,74 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     [HideInInspector] public bool developersMode = false;
 
-    [Header("paper shape")] // optional (the note canvas has none). Random colored shape under the drawing (added with a button), the eraser and clear don't touch it
-    [SerializeField] RawImage shapeImage; // same size as the canvas, behind it
-    [SerializeField] Sprite[] shapeSprites; // texture has to be readable
-    [SerializeField] float shapeFill = 0.55f; // longer side of the shape, part of the canvas
-    [SerializeField] int shapeTextureSize = 512; // sharper than the drawing (it's stretched over the same area)
-    [SerializeField] GameObject removeShapeButton; // only there while the canvas has a shape
-    Texture2D shapeTexture;
-    int shapeIndex = -1; // which shapeSprites one is on the canvas (the next random one is different)
-    bool shapeShown;
-
-    /// <summary>
-    /// The paper shape is on the canvas (it becomes the third sprite layer)
-    /// </summary>
-    public bool HasShape => shapeImage != null && shapeShown && shapeTexture != null;
-
-    [Header("brush cursor")]
+    [Header("brush cursor")] // pixelated, outlines are one canvas pixel wide
     [SerializeField] Color eraserOutlineColor = Color.black;
-    [SerializeField] float eraserOutlineWidth = 1.5f; // in screen pixels
     [SerializeField] Color markerOutlineColor = Color.black; // the marker color can be close to the drawing, the outline shows the brush edge
-    [SerializeField] float markerOutlineWidth = 1.5f; // in screen pixels
     bool isHovered = false;
     Texture2D cursorTexture;
+
+    class ToolSound
+    {
+        public string name;
+        public float volume;
+        public AudioSource source; // null until the tool is used on this drawing
+    }
+
+    // tool sounds: loop while the tool is moving, pause when it stops, every new drawing starts them from the beginning
+    readonly ToolSound pencilSFX = new ToolSound { name = "PencilDrawingSFX", volume = 1f };
+    readonly ToolSound markerSFX = new ToolSound { name = "MarkerDrawingSFX", volume = 1f };
+    readonly ToolSound eraserSFX = new ToolSound { name = "EraserSFX", volume = 1f };
+    const float soundHold = 0.1f; // seconds the tool can stay still before the sound pauses
+    ToolSound playingSound; // the last used one
+    float lastToolMove;
 
     void OnDisable()
     {
         isHovered = false;
         isDrawing = false;
         ResetCursor();
+
+        foreach (ToolSound sound in new[] { pencilSFX, markerSFX, eraserSFX })
+        {
+            if (AudioManager.instance != null) AudioManager.instance.StopLoopingSFX(sound.source);
+            sound.source = null;
+        }
+        playingSound = null;
     }
+
+    void Update()
+    {
+        // mouse held down but not moving
+        if (Time.unscaledTime - lastToolMove > soundHold) PauseToolSound();
+    }
+
+    /// <summary>
+    /// The tool drew (or erased) something: its sound starts or continues
+    /// </summary>
+    void PlayToolSound(DrawTool tool)
+    {
+        ToolSound sound = (tool == DrawTool.Marker) ? markerSFX : (tool == DrawTool.Eraser) ? eraserSFX : pencilSFX;
+        if (sound != playingSound) PauseToolSound();
+        playingSound = sound;
+        lastToolMove = Time.unscaledTime;
+
+        if (sound.source == null) sound.source = AudioManager.instance.PlayLoopingSFX(sound.name, sound.volume);
+        else if (!sound.source.isPlaying) sound.source.UnPause();
+    }
+
+    void PauseToolSound()
+    {
+        if (playingSound != null && playingSound.source != null && playingSound.source.isPlaying) playingSound.source.Pause();
+    }
+
+    bool IsOnCanvas(Vector2Int pixel) => pixel.x >= 0 && pixel.x < textureSize && pixel.y >= 0 && pixel.y < textureSize;
 
     void OnEnable()
     {
         // Create a blank white texture
         drawingTexture = new Texture2D(textureSize, textureSize);
         ClearCanvas();
+        undoStack.Clear(); // undo doesn't bring back the last card's drawing
 
         // Assign the texture to the RawImage
         canvasImage.texture = drawingTexture;
@@ -83,88 +116,6 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
         // setting the colors
         SetCanvasColors(GameManager.instance.player.playerColor, GameManager.instance.managerUI.workshop.chosenSecondColor);
-    }
-
-    // === Paper shape ===
-    /// <summary>
-    /// Shape button: puts a random paper shape in a random color under the drawing, a different shape than the one there now
-    /// </summary>
-    public void AddRandomShape()
-    {
-        if (shapeImage == null) return;
-
-        int index = Random.Range(0, shapeSprites.Length);
-        if (shapeSprites.Length > 1 && HasShape && index == shapeIndex) index = (index + Random.Range(1, shapeSprites.Length)) % shapeSprites.Length;
-        shapeIndex = index;
-
-        Sprite shape = shapeSprites[index];
-        AudioManager.instance.PlaySFX("PaperSFX");
-        SetShapeTexture(MakeShapeTexture(shape.texture, shape.textureRect, Colors.instance.GetRandomColor(), shapeFill));
-    }
-
-    /// <summary>
-    /// Remove shape button: no paper shape under the drawing
-    /// </summary>
-    public void RemoveShape()
-    {
-        if (shapeImage == null) return;
-
-        AudioManager.instance.PlaySFX("PaperSFX");
-        SetShapeTexture(null);
-    }
-
-    /// <summary>
-    /// Puts the shape under the drawing (null = no shape)
-    /// </summary>
-    public void SetShape(Texture2D shape)
-    {
-        shapeIndex = -1;
-        if (shapeImage != null) SetShapeTexture(shape);
-    }
-
-    /// <summary>
-    /// Shape layer texture: the source area scaled to fit and centered, tinted with the color.
-    /// Gallery shape layers are already canvas sized (fill 1, white tint)
-    /// </summary>
-    Texture2D MakeShapeTexture(Texture2D source, Rect sourceRect, Color tint, float fill)
-    {
-        int size = shapeTextureSize;
-        float scale = fill * size / Mathf.Max(sourceRect.width, sourceRect.height);
-        float offsetX = (size - sourceRect.width * scale) / 2f;
-        float offsetY = (size - sourceRect.height * scale) / 2f;
-
-        Color[] pixels = new Color[size * size];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float sourceX = (x + 0.5f - offsetX) / scale;
-                float sourceY = (y + 0.5f - offsetY) / scale;
-                if (sourceX < 0 || sourceY < 0 || sourceX >= sourceRect.width || sourceY >= sourceRect.height) { pixels[y * size + x] = Color.clear; continue; }
-
-                pixels[y * size + x] = tint * source.GetPixelBilinear((sourceRect.x + sourceX) / source.width, (sourceRect.y + sourceY) / source.height);
-            }
-        }
-
-        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        texture.SetPixels(pixels);
-        texture.Apply();
-        return texture;
-    }
-
-    void SetShapeTexture(Texture2D texture)
-    {
-        // a new texture every time, the old one can already be a card's sprite
-        shapeTexture = texture;
-        shapeImage.texture = shapeTexture;
-        ShowShape(texture != null);
-    }
-
-    void ShowShape(bool show)
-    {
-        shapeShown = show;
-        shapeImage.enabled = show;
-        if (removeShapeButton != null) removeShapeButton.SetActive(show);
     }
 
     public void SelectBrush(string brushSize)
@@ -220,6 +171,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     public void OnPointerUp(PointerEventData eventData)
     {
         isDrawing = false;
+        PauseToolSound();
         strokeDone?.Invoke();
 
         // back to the selected tool after a right click erase, or to the normal cursor if the stroke ended outside the canvas
@@ -244,31 +196,35 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     // === Brush cursor ===
     /// <summary>
-    /// Builds a smooth circle cursor with the color and on-screen size of the tool's brush (the eraser is an outline,
-    /// the marker has an outline around its color)
+    /// Builds a pixelated cursor with the color and on-screen size of the tool's brush, only visual, the brush isn't affected
+    /// (the eraser is only an outline, the marker has an outline around its color)
     /// </summary>
     void SetBrushCursor(DrawTool tool)
     {
-        // a brush of radius r paints about 2r + 1 texels across
-        float radius = (GetToolBrushSize(tool) + 0.5f) * GetScreenTexelSize();
-        int size = Mathf.CeilToInt(radius * 2f) + 2;
+        // a brush of radius r paints 2r + 1 canvas pixels across
+        int radius = GetToolBrushSize(tool);
+        int brushPixels = radius * 2 + 1;
+        int size = Mathf.RoundToInt(brushPixels * GetScreenTexelSize());
         float center = size / 2f;
-        bool isEraser = tool == DrawTool.Eraser;
-        bool isMarker = tool == DrawTool.Marker;
-        Color fill = isEraser ? eraserOutlineColor : new Color(brushColor.r, brushColor.g, brushColor.b, 1f);
+        Color fill = (tool == DrawTool.Eraser) ? Color.clear : new Color(brushColor.r, brushColor.g, brushColor.b, 1f);
+        Color outline = (tool == DrawTool.Eraser) ? eraserOutlineColor : (tool == DrawTool.Marker) ? markerOutlineColor : fill;
 
         Color[] pixels = new Color[size * size];
         for (int y = 0; y < size; y++)
         {
             for (int x = 0; x < size; x++)
             {
-                // distance from the pixel center to the circle edge, used for soft (anti-aliased) edges
-                float distance = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(center, center));
-                float alpha = Mathf.Clamp01(radius - distance + 0.5f);
-                if (isEraser) alpha *= Mathf.Clamp01(distance - (radius - eraserOutlineWidth) + 0.5f); // only the ring
-                Color color = fill;
-                if (isMarker) color = Color.Lerp(fill, markerOutlineColor, Mathf.Clamp01(distance - (radius - markerOutlineWidth) + 0.5f));
-                pixels[y * size + x] = new Color(color.r, color.g, color.b, color.a * alpha);
+                // which brush pixel this screen pixel belongs to
+                int i = x * brushPixels / size - radius;
+                int j = y * brushPixels / size - radius;
+
+                if (!InCursor(i, j, radius)) pixels[y * size + x] = Color.clear;
+                else
+                {
+                    // on the edge if the next pixel outwards isn't part of the circle
+                    bool edge = !InCursor(Mathf.Abs(i) + 1, j, radius) || !InCursor(i, Mathf.Abs(j) + 1, radius);
+                    pixels[y * size + x] = edge ? outline : fill;
+                }
             }
         }
 
@@ -282,6 +238,9 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         // software cursor: a hardware cursor gets scaled up to the system cursor size (small brushes looked huge)
         Cursor.SetCursor(cursorTexture, new Vector2(center, center), CursorMode.ForceSoftware);
     }
+
+    // pixelated circle, only for the cursor (the half pixel rounds it, without single pixels sticking out)
+    static bool InCursor(int x, int y, int radius) => x * x + y * y <= (radius + 0.5f) * (radius + 0.5f);
 
     void ResetCursor() => Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
 
@@ -336,6 +295,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             lastPixelPos = currentPixel;
             PaintPixels(currentPixel.x, currentPixel.y, GetToolColor(activeTool), activeTool == DrawTool.Marker);
             isDrawing = true;
+            PlayToolSound(activeTool);
         }
     }
 
@@ -348,6 +308,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         if (TryGetPixelPosition(eventData, out Vector2Int currentPixel))
         {
             DrawLine(lastPixelPos, currentPixel, GetToolColor(activeTool), activeTool == DrawTool.Marker);
+            if (currentPixel != lastPixelPos && IsOnCanvas(currentPixel)) PlayToolSound(activeTool);
             lastPixelPos = currentPixel;
         }
     }
@@ -378,6 +339,8 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         if (undoStack.Count > 0)
         {
+            AudioManager.instance.PlaySFX("UndoSFX", 0.5f);
+
             // Pop the last saved pixel array and apply it
             Color[] previousState = undoStack.Pop();
             drawingTexture.SetPixels(previousState);
@@ -387,12 +350,14 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     /// <summary>
     /// Replaces the drawing with two layer sprites (like the ones GetTextures makes), colored with the pencil and marker colors.
-    /// The textures have to be readable
+    /// canUndo off: the canvas starts with this drawing
     /// </summary>
-    public void LoadLayers(Sprite[] layers)
+    public void LoadLayers(Sprite[] layers, bool canUndo = true)
     {
-        // so the loaded drawing can be undone
-        undoStack.Push(drawingTexture.GetPixels());
+        if (canUndo) undoStack.Push(drawingTexture.GetPixels());
+
+        Texture2D[] textures = new Texture2D[2];
+        for (int i = 0; i < textures.Length; i++) if (layers != null && i < layers.Length && layers[i] != null) textures[i] = Readable(layers[i].texture);
 
         Color[] pixels = new Color[textureSize * textureSize];
         for (int y = 0; y < textureSize; y++)
@@ -401,30 +366,50 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             {
                 // pencil layer goes over the marker layer
                 Color pixel = Color.clear;
-                if (GetLayerAlpha(layers, 1, x, y) >= 0.1f) pixel = secondaryColor;
-                if (GetLayerAlpha(layers, 0, x, y) >= 0.1f) pixel = primaryColor;
+                if (GetLayerAlpha(textures[1], x, y) >= 0.1f) pixel = secondaryColor;
+                if (GetLayerAlpha(textures[0], x, y) >= 0.1f) pixel = primaryColor;
                 pixels[y * textureSize + x] = pixel;
             }
         }
 
         drawingTexture.SetPixels(pixels);
         drawingTexture.Apply();
-
-        // the drawing's own shape, or none
-        if (shapeImage != null)
-        {
-            Sprite shape = (layers != null && layers.Length > 2) ? layers[2] : null;
-            SetShapeTexture(shape != null ? MakeShapeTexture(shape.texture, shape.textureRect, Color.white, 1f) : null);
-        }
     }
 
-    float GetLayerAlpha(Sprite[] layers, int layer, int x, int y)
+    /// <summary>
+    /// Some premade card textures can't be read directly, those get copied through the graphics card
+    /// </summary>
+    Texture2D Readable(Texture2D texture)
     {
-        if (layers == null || layer >= layers.Length || layers[layer] == null) return 0f;
+        if (texture.isReadable) return texture;
+
+        RenderTexture temp = RenderTexture.GetTemporary(texture.width, texture.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        RenderTexture previous = RenderTexture.active;
+        Graphics.Blit(texture, temp);
+        RenderTexture.active = temp;
+        Texture2D copy = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false);
+        copy.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0);
+        copy.Apply();
+        RenderTexture.active = previous;
+        RenderTexture.ReleaseTemporary(temp);
+        return copy;
+    }
+
+    float GetLayerAlpha(Texture2D layerTexture, int x, int y)
+    {
+        if (layerTexture == null) return 0f;
 
         // layer textures can have a different size than the canvas
-        Texture2D layerTexture = layers[layer].texture;
         return layerTexture.GetPixel(x * layerTexture.width / textureSize, y * layerTexture.height / textureSize).a;
+    }
+
+    /// <summary>
+    /// Clear button: clears the canvas with a sound (silent if there's nothing on it)
+    /// </summary>
+    public void ClearButton()
+    {
+        if (!IsCanvasEmpty()) AudioManager.instance.PlaySFX("ClearSFX", 0.5f);
+        ClearCanvas();
     }
 
     public void ClearCanvas()
@@ -520,7 +505,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     }
 
     /// <summary>
-    /// Returns a white texture for each color (pencil, marker) and the colored paper shape if there is one
+    /// Returns a white texture for each color (pencil, marker)
     /// </summary>
     public Texture2D[] GetTextures()
     {
@@ -568,7 +553,6 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         secondaryTex.SetPixels(secondaryPixels);
         secondaryTex.Apply(); // [cite: 39]
 
-        if (HasShape) return new Texture2D[] { primaryTex, secondaryTex, shapeTexture };
         return new Texture2D[] { primaryTex, secondaryTex };
     }
 

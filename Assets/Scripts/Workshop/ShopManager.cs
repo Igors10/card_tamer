@@ -40,6 +40,7 @@ public class ShopManager : MonoBehaviour
     [SerializeField] Color deadUnitsStarColor;
     [SerializeField] GameObject starsObj;
     [SerializeField] float starSpacing;
+    [SerializeField] int bonusStarsOnLose = 2;
     [SerializeField] float starRowSpacing = 90f; // too many stars for one row: the next row goes below
     [SerializeField] float starEdgeMargin = 20f; // space kept free next to the cards and the right edge of the screen
     [SerializeField] float starAppearIntervals;
@@ -284,7 +285,7 @@ public class ShopManager : MonoBehaviour
         // online the other game puts the same sticker on the same card
         if (!GameManager.instance.playerConfig.offlineMatch) MatchNetwork.instance.SendAddSticker(player.cardsInHand.IndexOf(card), sticker);
         card.AddSticker(sticker);
-        AudioManager.instance.PlaySFX("StickerOnSFX");
+        AudioManager.instance.PlaySFX("Paper3SFX");
 
         // a new sticker in the same spot
         dropped.SetOnCard(true);
@@ -400,7 +401,10 @@ public class ShopManager : MonoBehaviour
         if (lostRound)
         {
             yield return RatSmart.instance.PlayDialogue("PlusStarDial");
-            AddShopStar();
+            for (int i = 0; i < bonusStarsOnLose; i++)
+            {
+                AddShopStar();
+            } 
         }
 
         // a star for every card the opponent's Beast destroyed

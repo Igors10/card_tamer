@@ -211,6 +211,7 @@ public class ManagerUI : MonoBehaviour
         DimActivate(gameOverBG, true);
         gameOverText.text = customText ?? ((lostPlayer == localPlayer) ? lostText : localPlayer.playerName + " won!");
         gameOverText.color = localPlayer.playerColor;
+        if (lostPlayer != localPlayer) UIConfetti.instance.Celebrate(); // with its sound
 
         // online only the host restarts (for both players), and only while the opponent is still there
         if (!GameManager.instance.playerConfig.offlineMatch) EnableRematch(ConnectionScript.connectionManager.networkManager.IsServerStarted && !GameManager.instance.opponentLeft);

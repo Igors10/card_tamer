@@ -314,13 +314,14 @@ public class GameManager : MonoBehaviour
             yield return null;
         }
 
-        managerUI.workshop.WorkshopTitleDone();
-
         // starting workshop starting sequence after a short pause
         //managerUI.workshop.LaunchStartingSequence();
 
         // refreshing player UI
         player.playerUI.Refresh();
+
+        // the title is gone, the pencils of the color select fly in
+        yield return StartCoroutine(managerUI.workshop.colorSelect.FlyPencilsIn());
     }
 
 

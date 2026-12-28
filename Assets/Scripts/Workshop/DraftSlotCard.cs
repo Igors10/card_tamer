@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Draft drawing screen card: the name is typed right on the card,
-/// clicking the art area opens the canvas (the sticker does nothing).
+/// clicking the art area or the draw button opens the canvas, also to edit art that's already there (the sticker does nothing).
 /// Name tag and art area glow when hovered. Quick start sticker step: stickers are dropped on it (the card glows while one is dragged over it)
 /// </summary>
 public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, IPointerExitHandler
@@ -15,6 +15,7 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
     [SerializeField] GameObject artHint; // "click here to draw", until there's art
     [SerializeField] HoverGlow nameGlow; // on the name field
     [SerializeField] HoverGlow artGlow; // on the art button
+    [SerializeField] Button drawButton; // under the card, same as clicking the art
     [SerializeField] Button galleryButton; // under the card, puts a random unused gallery drawing on it
     [SerializeField] GameObject stickerHint; // "drag a sticker here", quick start sticker step until it has one
     [SerializeField] AutoFade readyGlow; // glow behind the card, fades in when it gets its first sticker and stays (gone with the card on Ready)
@@ -26,12 +27,12 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
     public System.Action<string> nameChanged;
     public System.Action<DraftSticker> stickerDropped;
 
-    bool hasArt;
     bool editable = true;
 
     void Awake()
     {
         artButton.onClick.AddListener(() => drawClicked?.Invoke());
+        drawButton.onClick.AddListener(() => drawClicked?.Invoke());
         galleryButton.onClick.AddListener(() => galleryClicked?.Invoke());
         nameInput.onValueChanged.AddListener(text => nameChanged?.Invoke(text));
         // the name tag stays lit while the name is typed
@@ -51,14 +52,9 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
     public void ShowGalleryButton(bool show) => galleryButton.gameObject.SetActive(show && editable);
 
     /// <summary>
-    /// Art is drawn: the hint goes away and the art can't be clicked (or glow) anymore
+    /// Art is drawn: the hint goes away (the art can still be clicked to edit it)
     /// </summary>
-    public void SetHasArt(bool hasArt)
-    {
-        this.hasArt = hasArt;
-        artHint.SetActive(!hasArt);
-        RefreshArtButton();
-    }
+    public void SetHasArt(bool hasArt) => artHint.SetActive(!hasArt);
 
     /// <summary>
     /// Off = art and name are final (quick start sticker step)
@@ -69,7 +65,9 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
         nameInput.interactable = on;
         nameGlow.SetHoverable(on);
         if (!on) galleryButton.gameObject.SetActive(false);
-        RefreshArtButton();
+        drawButton.gameObject.SetActive(on);
+        artButton.interactable = on;
+        artGlow.SetHoverable(on);
     }
 
     public void ShowStickerHint(bool show) => stickerHint.SetActive(show);
@@ -82,13 +80,6 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
         artShake.enabled = true;
         readyGlow.gameObject.SetActive(true);
         readyText.gameObject.SetActive(true);
-    }
-
-    void RefreshArtButton()
-    {
-        bool clickable = !hasArt && editable;
-        artButton.interactable = clickable;
-        artGlow.SetHoverable(clickable);
     }
 
     static DraftSticker DraggedSticker(PointerEventData eventData) => eventData.pointerDrag != null ? eventData.pointerDrag.GetComponent<DraftSticker>() : null;

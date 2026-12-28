@@ -60,6 +60,7 @@ public class Player : MonoBehaviour
     [HideInInspector] public AIOpponent AIplayer;
     public bool isAI;
     public Color playerColor = Color.green;
+    [HideInInspector] public AbilityObj guaranteedSticker; // comes with the picked color (CardDatabase.colorStickers), the default stickers of the starting cards
     [HideInInspector] public bool isOpponent;
     [HideInInspector] public bool isRemote; // online opponent, controlled by the other player's game
 
@@ -76,6 +77,16 @@ public class Player : MonoBehaviour
     [HideInInspector] public int nextFightPowerUps; // power-ups waiting for the next card of this player to fight
     [HideInInspector] public int compensationStars; // Beast destroyed this player's cards, paid out in the next workshop
     public HashSet<CreatureObj> seenCards = new HashSet<CreatureObj>(); // opponent cards this player has seen revealed (Seer guesses)
+
+    /// <summary>
+    /// Color picked at the match start, it comes with its guaranteed sticker
+    /// </summary>
+    public void SetColor(Color color)
+    {
+        playerColor = color;
+        guaranteedSticker = GameManager.instance.cardDatabase.GetColorSticker(color);
+        powerCounter.RefreshColor();
+    }
 
     private void Awake()
     {
@@ -108,9 +119,8 @@ public class Player : MonoBehaviour
             food[i] = GameManager.instance.startingResourceAmount;
         }
 
-        // player color (online both were picked in the lobby)
+        // player color until the color select at the match start (the bot picks its own)
         if (!isAI && !isRemote) playerColor = config.playerColor;
-        if (isRemote) playerColor = GameData.seatColors[1 - GameData.localSeat];
         if (!config.offlineMatch) powerCounter.RefreshColor();
 
         // always "Player" in bot matches, online the nickname from the lobby (bots set their own name in AIOpponent)

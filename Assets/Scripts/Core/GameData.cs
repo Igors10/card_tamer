@@ -45,7 +45,6 @@ public static class GameData
     public static string menuMessage = ""; // set by the lobby when it sends a joining player back to the main menu (wrong code, host left...)
     public static int localSeat = 0; // 0 = host, 1 = guest, saved when the online match starts
     public static string[] seatNicknames = { "", "" }; // nicknames by seat, saved when the online match starts
-    public static Color[] seatColors = { Color.white, Color.white }; // player colors by seat, picked in the lobby
 
     /// <summary>
     /// Nickname typed in the lobby last time, "" if none was saved (the lobby then names players by seat)
@@ -53,7 +52,7 @@ public static class GameData
     public static string SavedNickname => PlayerPrefs.GetString(nicknamePrefKey, "");
 
     /// <summary>
-    /// Player color picked last (gallery, lobby or workshop), saved in PlayerPrefs. The first color if none was picked yet
+    /// Player color picked last (gallery or match start), saved in PlayerPrefs. The first color if none was picked yet
     /// </summary>
     public static int GetColorIndex(int colorCount)
     {

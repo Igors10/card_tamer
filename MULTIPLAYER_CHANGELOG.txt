@@ -258,3 +258,35 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
     Clearing the name goes back to the seat name and forgets the saved one.
   - SetNickname is refused once the match is starting.
   - Bot matches: the player is always "Player".
+
+2026-12-20  Phantom picked at random
+  - After a fight the game picks which copy is the phantom with GameRandom
+    (UpdatePhantom), no Choice command any more.
+  - Not tested with two players yet.
+
+2026-12-20  Base dice roll from the defender's spawn
+  - Base power results are rolled (GameRandom) and the dice start when the
+    defender's unit spawns (FightManager.StartBaseRolls), clickable right away.
+    StopDice can now come in during the defender's entrance. Same order of
+    random calls as before.
+  - Not tested with two players yet.
+
+2026-12-25  Colors picked at the match start
+  - Lobby color pick removed (LobbyClient.color, SetColor, the panel pencils,
+    GameData.seatColors).
+  - Online uses the Board color select too. PickColor is sent again and
+    applied by both games in server order: first to lock a color keeps it,
+    the other player picks again. Taken pencils fade out.
+  - Not tested with two players yet.
+
+2026-12-26  Bandit swaps at random
+  - The card Bandit swaps places with is picked with GameRandom
+    (FightManager.HideAllAndSwap), no Choice command any more. It always swaps
+    if there is another card on the field. Sneaky still asks.
+  - Not tested with two players yet.
+
+2026-12-28  Paper shapes and the starting card draft removed
+  - MatchCommand.layer3 removed, CreateCard sends only the two drawing layers.
+  - DraftPick command removed (with SendDraftPick, its CanApply wait and the
+    shared pool). Starting cards are always the quick start.
+  - Not tested with two players yet.

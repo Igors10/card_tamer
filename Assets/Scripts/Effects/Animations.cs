@@ -138,7 +138,7 @@ public class Animations : MonoBehaviour
     public IEnumerator KnockOutFly(Transform target, Vector3 velocity, Vector3 gravity, float rotationSpeed, float time)
     {
         float t = 0f;
-        while (t < time && !Skipping)
+        while (t < time)
         {
             // checking if object still exists
             if (target == null) yield break;

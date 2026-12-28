@@ -67,7 +67,17 @@ public class AudioManager : MonoBehaviour
             }
         }
 
-        // all sources are busy, reusing the next one in line
+        // all sources are busy, reusing the next one in line that isn't a looping sound
+        // (playing on a paused looping source would unpause it)
+        for (int i = 0; i < sfxSources.Length; i++)
+        {
+            AudioSource source = sfxSources[(nextSfxSource + i) % sfxSources.Length];
+            if (source.loop) continue;
+            nextSfxSource = (nextSfxSource + i + 1) % sfxSources.Length;
+            return source;
+        }
+
+        // every source is looping, taking the next one anyway
         AudioSource oldest = sfxSources[nextSfxSource];
         nextSfxSource = (nextSfxSource + 1) % sfxSources.Length;
         return oldest;

@@ -35,7 +35,7 @@ Model for the match itself - the "command model" (details in 3c):
 
 Done so far: main menu -> lobby -> both players land in the same Board match
 with the same seed, the opponent's nickname and a random starting player
-(section 3b). Commands work: Ready, starting card draft, workshop results (incl. stickers),
+(section 3b). Commands work: Ready, starting cards, workshop results (incl. stickers),
 arranging, attacks, dice, sticker choices (3c).
 
 
@@ -201,9 +201,7 @@ Flow
 
   Lobby scene, LOBBY SCREEN (appears once your own LobbyClient is spawned)
     Two player cards: left = you, right = the other player (role text says
-    Host / Guest). Each card has a pencil (CyclePencil prefab, same as the
-    gallery): clicking yours goes to the next player color, the other one
-    only shows their color. The nickname is written in the player's color.
+    Host / Guest). No colors here: they're picked at the match start (3c).
     Nickname: "Player 1" / "Player 2" by seat, unless the player has a saved
     one (PlayerPrefs "nickname", sent with SetNickname on joining). Clicking
     your name or the edit icon next to it opens a field over it; on end edit
@@ -223,8 +221,7 @@ Flow
     host client --RequestStartMatch (ServerRpc)--> server
     server re-checks both players are in and ready, stops accepting players,
     sends MatchStartingRpc (ObserversRpc) to everyone
-    every client saves seat + nicknames + colors into GameData, resets
-    PlayerConfig and sets its playerColor to the local player's color
+    every client saves seat + nicknames into GameData and resets PlayerConfig
     server waits matchStartDelay (1.2s), then loads Board for everyone.
 
 Files
@@ -239,16 +236,10 @@ Files
 
   Assets/Scripts/Lobby/LobbyClient.cs       (on LobbyClient.prefab)
     - One per connected player. Networked.
-    - SyncVars: nickname, ready, seat (0 host, 1 guest),
-      color (index in CardDatabase.allPlayerColors, starts as the seat).
-      The server never gives both players the same color: SetColor and the
-      starting color skip the other player's (FreeColorFrom).
-      On joining, the owner asks for its last picked color
-      (GameData.GetColorIndex, saved in PlayerPrefs; gallery, lobby and the
-      offline workshop pick all save it with GameData.SaveColorIndex).
+    - SyncVars: nickname, ready, seat (0 host, 1 guest)
     - Server assigns the seat in OnStartServer (host's own connection = 0,
       otherwise first free seat)
-    - ServerRpcs: SetNickname, SetColor, SetReady, RequestStartMatch
+    - ServerRpcs: SetNickname, SetReady, RequestStartMatch
     - ObserversRpc: MatchStartingRpc
     - LobbyClient.all = every LobbyClient on this machine,
       GetLocal() = yours, GetBySeat(i)
@@ -268,9 +259,8 @@ Files
         "Couldn't connect to the lobby..."     - Relay found it, connecting failed
 
   Assets/Scripts/Lobby/LobbyPanel.cs        (each player card)
-    - Show(client, isLocal, color): role/nickname/status/"You" tag, pencil
-      (clickable only on your card), empty seat look, pop animation when a
-      player joins or gets ready.
+    - Show(client, isLocal): role/nickname/status/"You" tag, empty seat look,
+      pop animation when a player joins or gets ready.
     - Renaming (your card only): nicknameButton (the name) / renameButton
       (edit icon, placed after the last letter) show nicknameField.
 
@@ -355,7 +345,7 @@ MatchCommand (struct, FishNet sends it as is)
   seat     who made it (set by the server, not trusted from the client).
   stateNr  GameManager.stateNr when it was made (+1 on every state change).
   type     CommandType enum. Add new commands here.
-  index, lane, order, cardName, abilityName, onRight, color, layer1, layer2, layer3
+  index, lane, order, cardName, abilityName, onRight, color, layer1, layer2
            values, which ones are used depends on the type (see the struct).
            Unused ones stay empty and cost almost nothing.
 
@@ -404,7 +394,9 @@ Attack (CommandType.Attack: index = attacker in the sender's cardsOnField,
   Everything inside a fight runs the same on both games: base power d6
   (see Dice), sticker power is fixed, random parts use GameRandom: random
   +2-5 power (PowerUpEffect maxAmount), Joker dodge chance (FindDodgingJoker,
-  only rolled when the target is a Joker, then the new target), Phantom spot.
+  only rolled when the target is a Joker, then the new target), Phantom spot,
+  which copy is the phantom after a fight (UpdatePhantom), which card
+  Bandit swaps places with after a fight (HideAllAndSwap).
   End of every turn: the turn player's Scouts reveal a random face down
   card (ScoutReveals, field order), then their Locks lock a chosen
   opponent card (LockCards, see Choice), then their Jokers scramble a
@@ -413,9 +405,8 @@ Attack (CommandType.Attack: index = attacker in the sender's cardsOnField,
   (RestoreScrambledStickers in BattleManager.EndBattleSequence).
 
 Choice (CommandType.Choice: index = option, -1 = skipped)
-  FightManager.ChooseCard asks a player to pick a card: Phantom (which copy
-  is the phantom), Seer guess (options built from seenCards in field order),
-  Sneaky / Bandit hide and swap, Lock and Joker scramble (turn end, see below). Both games
+  FightManager.ChooseCard asks a player to pick a card: Seer guess (options built from seenCards in field order),
+  Sneaky hide and swap, Lock and Joker scramble (turn end, see below). Both games
   ask the same question with the
   same options list. The chooser's click (or right click skip) goes through
   PickChoice -> SendChoice, both games answer with AnswerChoice when it
@@ -424,38 +415,25 @@ Choice (CommandType.Choice: index = option, -1 = skipped)
   JokerScrambles, after the Scouts), before Player.EndTurn, so the next turn
   only starts once these choices are done. Locked cards can't attack (Player.CanAttackWith).
 
-Starting card draft (CommandType.DraftPick: index = card in the pool)
-  WorkshopDraft (on CardCreationUI/DraftUI). Both games build the same 12
-  card pool in BuildPool: UnityEngine.Random is seeded with GameRandom.Seed
-  for the stickers, then the old random state is put back. GameRandom
-  itself isn't used, CallCount stays the same. Pool cards have no paper
-  shape (players add one on the canvas, it travels as layer3).
-  GameManager.firstPlayer picks first, then the players alternate. A click
-  only sends DraftPick (pickSent blocks a second one), both games run
-  WorkshopDraft.ApplyPick when it comes back. CanApply waits until
-  draft.IsDrafting (the other game can still be in the rat's welcome).
-  Face down cards are only hidden on screen (Card.unknownCard), both games
-  know them.
-  Own picks go straight into the local hand as empty cards (not sent), the
-  drawing replaces their data. Nothing about them is sent until Ready:
-  ReadyButton -> Workshop.DraftReadyPressed -> CreateCard for each card in
-  hand order, then Ready. A card loaded with the gallery button under it is
-  sent like a drawing (the gallery preset's layer textures). So before Ready the other game shows an empty hand
-  for this player (no state change happens in between, the desync check is
-  fine).
-  Quick start (WorkshopDraft.pickInTurns off, the current setting): no pool,
-  no DraftPick. Blank cards are drawn/named, the first Ready press is local
-  only (DraftReadyPressed returns true, nothing sent) and brings up 8 stickers
-  rolled with the local Random (not synced, the cards carry their sticker).
-  Hand cards are made on the second Ready, then CreateCard x4 + Ready as above.
+Starting cards (no command of their own)
+  WorkshopDraft (on CardCreationUI/DraftUI). Blank cards are drawn/named, the
+  first Ready press is local only (DraftReadyPressed returns true, nothing
+  sent) and brings up 8 stickers rolled with the local Random (not synced, the
+  cards carry their sticker). Second Ready press: ReadyButton ->
+  Workshop.DraftReadyPressed -> the cards go to the hand and CreateCard is sent
+  for each (left to right), then Ready. A card loaded with the gallery button
+  under it is sent like a drawing (the gallery preset's layer textures).
+  Before Ready the other game shows an empty hand for this player (no state
+  change happens in between, the desync check is fine).
 
 Old commands (PlayCard, ChooseTarget) belong to the old lane rules and
   aren't sent anymore.
 
 Dice (CommandType.StopDice: index = how many dice)
-  Base power: after the defender comes out both fighting units roll their
-  d6 (special cards 2) all at the same time (FightManager.RollBasePower,
-  Unit.RollBasePower), one click stops all of a player's dice (StopDice
+  Base power: the moment the defender's unit spawns both fighting units roll
+  their d6 (special cards 2) all at the same time and can be stopped right
+  away (FightManager.StartBaseRolls from BringOut, RollBasePower waits for
+  them; Unit.RollBasePower), one click stops all of a player's dice (StopDice
   index = 2 for a special card). All results are rolled with GameRandom
   BEFORE the dice start (attacker's dice, then the defender's) and passed to
   D6.RollAnimation(baseRoll), because the two dice can stop in a different
@@ -572,24 +550,33 @@ Restart (ManagerUI.Rematch)
   one: MatchNetwork waits for both, new seed and new starting seat.
   Offline it just reloads Board.
 
-Workshop results (PickColor, CreateCard, DiscardFromHand, AddSticker)
+Match start color (PickColor)
+  Both players pick at the same time on the Board's color select
+  (WorkshopColorSelect, same screen as bot matches). Select button ->
+  SendPickColor, the pencils wait. Unlike the workshop results it's applied by
+  BOTH games when it comes back (WorkshopColorSelect.ApplyPick), always
+  allowed by CanApply. Server order decides: a color the other player already
+  locked in is turned down on both games, that player gets a hint and picks
+  again. The other player's locked color fades out on our pencils
+  (PencilButton.SetTaken). Player.SetColor sets the color + its guaranteed
+  sticker (CardDatabase.colorStickers), used only by the local quick start
+  sticker row (cards are sent with their stickers). Until the pick comes in,
+  the remote player keeps the Player prefab's color.
+
+Workshop results (CreateCard, DiscardFromHand, AddSticker)
   Exception to "nothing before it comes back": the workshop only changes
   your own hand and both players work at the same time, so the sender's game
   applies it right away (existing workshop code) and sends the command.
   MatchNetwork.Apply only runs these for the remote player.
   Order still holds: they're sent before your Ready, so the other game gets
   your cards before it hears you're done.
-  - PickColor: not sent anymore, colors are picked in the lobby. Online the
-    workshop skips its color select (Workshop.Start / PlayWelcomeDialogue),
-    Player.InitPlayer takes the remote color from GameData.seatColors.
   - CreateCard: WorkshopDraft.GiveCards (starting cards on Ready, and shop
     cards: an empty shop slot opens the same screen with one card + 3
     stickers). Old path Workshop.CreateNewCard isn't reached anymore.
       ability  base sticker by asset name -> CardGenerator.GetAbilityByName,
                plus its side (onRight)
       art      drawing: both layers as PNG bytes (256x256, a few KB;
-               FishNet splits big reliable messages itself), plus the
-               colored paper shape (layer3, null if the card has none)
+               FishNet splits big reliable messages itself)
                empty canvas: index of the preset in
                CardDatabase.GetAllPresets() (sets in order, basic then special)
       color    second color as it is.
@@ -631,7 +618,7 @@ Adding a command (example: play card)
   Relay connection type           ConnectionScript.relayConnectionType ("dtls")
   Error texts for codes           ConnectionScript.GetErrorMessage
   Code note / copy button         LobbyManager.Refresh, CopyCodeButton
-  Lobby color pick                LobbyManager.NextColorButton, LobbyClient.SetColor
+  Match start color pick          WorkshopColorSelect.LockPencilChoice / ApplyPick
   Transport settings              UnityTransport component on the NetworkManager
   Gameplay random numbers         GameRandom (seeded in GameManager.Awake,
                                     online in StartOnlineMatch)
@@ -640,7 +627,7 @@ Adding a command (example: play card)
   When a command may run          MatchNetwork.CanApply
   Online restart                  ConnectionScript.RestartMatch (+ "Rematch" scene)
 
-Adding a new synced lobby value (done this way: color)
+Adding a new synced lobby value (done this way: nickname, ready)
   1. LobbyClient: public readonly SyncVar<int> x = new SyncVar<int>();
   2. Subscribe it in OnStartNetwork / unsubscribe in OnStopNetwork
      (x.OnChange += OnValueChanged;) so the UI refreshes.
@@ -686,8 +673,8 @@ other player types it in. No port forwarding needed.
     a modified game could read them.
   - Between pressing Ready and the command coming back, the player can
     still act (short window, button is disabled).
-  - LobbyClient objects are destroyed when Board loads. Seat, nicknames and
-    colors survive in GameData.
+  - LobbyClient objects are destroyed when Board loads. Seat and nicknames
+    survive in GameData.
   - If a player disconnects during the 1.2s before Board loads, Board still
     loads for whoever is left. The leave happened before the Board existed,
     so the host can still end up waiting in the fog (rare).

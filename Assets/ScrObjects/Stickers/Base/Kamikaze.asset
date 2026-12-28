@@ -15,7 +15,7 @@ MonoBehaviour:
   power: 5
   abilityDescription: +5. Knocks out after a fight
   isSpecial: 0
-  stickerColor: {r: 0.8509804, g: 0.8509804, b: 0.8509804, a: 1}
+  stickerColor: {r: 0.94716984, g: 0.94716984, b: 0.46286222, a: 1}
   hasSide: 0
   icon: {fileID: 21300000, guid: a1faf5542e0e0434bbdb46af916ba3e7, type: 3}
   effects:

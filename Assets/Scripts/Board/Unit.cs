@@ -44,11 +44,17 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
     [SerializeField] float scalePerPower = 0.08f; // how much the counter grows or shrinks per point of power
     [SerializeField] Vector2 powerScaleLimits = new Vector2(0.7f, 1.8f);
     [SerializeField] float powerScaleTime = 0.3f;
+    [SerializeField] float powerDipIntensity = 0.35f; // negative pop right before the power changes (part of the counter's size)
+    [SerializeField] float powerDipTime = 0.2f;
+    bool powerDipping;
     [SerializeField] float powerFlashHold = 0.1f; // how long the buff/debuff color stays before fading back
     [SerializeField] float powerFlashTime = 0.4f;
+    [SerializeField] UIParticleBurst buffStars; // UI version of StarsVFX, bursts out of the counter when its power goes up
+    [SerializeField] int starsPerPower = 3; // the bigger the buff, the more stars (and lines)
+    [SerializeField] float buffStarsScale = 0.01f; // the counter is in world units, the stars in pixels
     [SerializeField] Vector2 cardCornerOffset = new Vector2(120f, 170f); // counter on the top corner of the shown card (right for yours, left for the opponent's)
     [SerializeField] float cardCounterScale = 70f; // counter size on the card (the card is in pixels, the unit's canvas in world units)
-    bool counterOnCard;
+    bool counterOnCard; // moved out of the unit (onto the card or next to the VS text)
 
     [Header("fight result on the power counter (right before the clash)")]
     [SerializeField] float resultTime = 0.45f;
@@ -192,16 +198,43 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
     }
 
     /// <summary>
-    /// Plays buff or debuff particles on the power counter
+    /// Stars and lines burst out of the power counter, more of them for a bigger buff
     /// </summary>
+    void PlayBuffStars(int power)
+    {
+        if (buffStars == null) return;
+        UIParticleBurst.SpawnOn(buffStars, powerUI.transform, 1f, buffStarsScale, count: power * starsPerPower);
+    }
+
+    /// <summary>
+    /// Negative pop of the counter, played right before its power changes
+    /// </summary>
+    public IEnumerator PowerDip()
+    {
+        // two dice landing together share one dip
+        if (!powerDipping)
+        {
+            powerDipping = true;
+
+            // the pop returns to the size it started from, so a size change still running (skipped pause) finishes first
+            if (powerScaleRoutine != null) StopCoroutine(powerScaleRoutine);
+            powerScaleRoutine = null;
+            powerUI.transform.localScale = powerRestScale * targetPowerScale;
+
+            Animations.instance.PopAnim(powerUI, powerDipTime, -powerDipIntensity * powerUI.transform.localScale.x);
+        }
+        yield return new WaitForSeconds(powerDipTime);
+        powerDipping = false;
+    }
+
     public void PlayPowerChangeVFX(int powerChange)
     {
         if (powerChange == 0) return;
-        string vfxName = (powerChange > 0) ? "BuffVFX" : "DebuffVFX";
-        ParticleManager.instance.SpawnVFX(powerValue.transform.position, vfxName, counterOnCard);
+        if (powerChange > 0) PlayBuffStars(powerChange);
+        else ParticleManager.instance.SpawnVFX(powerValue.transform.position, "DebuffVFX", counterOnCard);
 
         // showing the gained or lost power as a number next to the counter
-        powerBonus.StartShowingBonus(powerChange);
+        if (FightManager.instance.ShowPowerBonus) powerBonus.StartShowingBonus(powerChange);
 
         // flashing the counter background green or red
         if (powerFlashRoutine != null) StopCoroutine(powerFlashRoutine);
@@ -300,7 +333,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
     public void RefreshUnitVisuals()
     {
         // POWER (cards start a fight with 0, the counter shows it anyway)
-        if (card.currentPower >= 0 && stunned == false)
+        if (card.currentPower >= 0 && stunned == false && !counterFadedOut)
         {
             powerUI.SetActive(true);
             powerValue.text = card.currentPower.ToString();
@@ -314,7 +347,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
             //powerBG.color = (card.currentPower >= card.startingPower) ? buffedPowerColor : debuffedPowerColor;
             //if (card.currentPower == card.startingPower) powerBG.color = Color.white;
         }
-        else powerUI.SetActive(false);
+        else if (!counterFadedOut) powerUI.SetActive(false); // a faded out one turns itself off after the fade
 
         // COLOR
         sprite.RefreshSprite(card.cardData.unitSprite, card.player.playerColor, card.cardData.secondaryColor);
@@ -476,18 +509,27 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
     {
         bool mirrored = card.player != GameManager.instance.player;
         Vector3 cornerPos = new Vector3(mirrored ? -cardCornerOffset.x : cardCornerOffset.x, cardCornerOffset.y, 0f);
+        MovePowerCounterTo(shownCard.Visual, cornerPos);
+    }
+
+    /// <summary>
+    /// The power counter and the gained power numbers move out of the unit onto an object of the overlay canvas (shown card, spot next to the VS text)
+    /// </summary>
+    public void MovePowerCounterTo(Transform parent, Vector3 localPosition)
+    {
         float scaleFactor = cardCounterScale / powerRestScale.x;
 
         foreach (Transform part in new Transform[] { powerUI.transform, powerBonus.transform })
         {
-            part.SetParent(shownCard.Visual, false);
-            part.localPosition = cornerPos;
+            part.SetParent(parent, false);
+            part.localPosition = localPosition;
             part.localRotation = Quaternion.identity;
             part.SetAsLastSibling();
 
-            // on the card they're drawn in the card's order (above the card), not above everything
+            // there they're drawn in the parent's order (above the card, below the stars), not above everything.
+            // Removed instead of turning overrideSorting off: that does nothing while the parent is hidden
             Canvas sortingCanvas = part.GetComponent<Canvas>();
-            if (sortingCanvas != null) sortingCanvas.overrideSorting = false;
+            if (sortingCanvas != null) Destroy(sortingCanvas);
         }
 
         powerRestScale *= scaleFactor;
@@ -498,7 +540,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
     }
 
     /// <summary>
-    /// Right before the clash the counters show who is stronger: the winner's pops bigger with a green outline and particles,
+    /// Right before the clash the counters show who is stronger: the winner's pops bigger with a green outline,
     /// the loser's loses its outline, shrinks, darkens and shakes
     /// </summary>
     public IEnumerator ShowFightResult(bool winning)
@@ -519,7 +561,6 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
         {
             powerOutline.enabled = true;
             powerOutline.material = OutlineMaterial(true);
-            ParticleManager.instance.SpawnVFX(powerValue.transform.position, "BuffVFX", counterOnCard);
         }
         else
         {
@@ -544,6 +585,16 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
         counter.localScale = targetScale;
         powerBG.color = targetColor;
     }
+
+    /// <summary>
+    /// The loser's counter fades away with the VS text and stays hidden
+    /// </summary>
+    public void FadeOutPowerCounter()
+    {
+        counterFadedOut = true;
+        if (powerUI.activeInHierarchy) powerUI.GetComponent<AutoFade>().FadeOut();
+    }
+    bool counterFadedOut;
 
     /// <summary>
     /// The triggering sticker pops up under the unit (customText replaces its description)
@@ -710,17 +761,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
     {
         card.baseRoll = 0;
         foreach (int result in results) card.baseRoll += result;
-        ShowPowerUpDice(results.Length);
-
-        // opponent's dice are on the left of the unit
-        if (card.player != GameManager.instance.player)
-        {
-            for (int i = 0; i < results.Length; i++)
-            {
-                Vector3 position = dice[i].transform.localPosition;
-                dice[i].transform.localPosition = new Vector3(-position.x, position.y, position.z);
-            }
-        }
+        PlaceBaseDice(results.Length);
 
         rollingPower = true;
         List<Coroutine> rolls = new List<Coroutine>();
@@ -730,6 +771,19 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
 
         // the dice stay for a bit and fade away (the fight goes on meanwhile)
         for (int i = 0; i < results.Length; i++) dice[i].StartCoroutine(dice[i].FadeAway());
+    }
+
+    void PlaceBaseDice(int count)
+    {
+        ShowPowerUpDice(count);
+
+        // opponent's dice are on the left of the unit
+        if (card.player == GameManager.instance.player) return;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 position = dice[i].transform.localPosition;
+            dice[i].transform.localPosition = new Vector3(-position.x, position.y, position.z);
+        }
     }
 
     /// <summary>
@@ -803,7 +857,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
             PlaySquash(spawnSquash * specialSquashMod, 0.45f);
 
             // purple poof and sparkles (sound is the same CardPlaySFX as every unit, played in FieldManager.SpawnUnit)
-            ParticleManager.instance.SpawnVFX(transform.position, "SpawnVFX", false, specialPowerColor);
+            if (GameManager.instance.fieldManager.SpawnStars) ParticleManager.instance.SpawnVFX(transform.position, "StarsVFX", false, specialPowerColor);
             ParticleManager.instance.SpawnVFX(transform.position, "BuffVFX", false, specialPowerColor);
         }
         else

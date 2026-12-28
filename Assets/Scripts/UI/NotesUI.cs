@@ -54,7 +54,7 @@ public class NotesUI : MonoBehaviour
         getLabelFormat = getLabel.text;
 
         sendButton.onClick.AddListener(Send);
-        clearButton.onClick.AddListener(noteCanvas.ClearCanvas);
+        clearButton.onClick.AddListener(noteCanvas.ClearButton);
         closeButton.onClick.AddListener(() => getNote.SetActive(false));
 
         // hover and click on the note button (built in EventTrigger, the button is made of several images)

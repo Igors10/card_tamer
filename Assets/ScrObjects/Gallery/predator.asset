@@ -15,5 +15,4 @@ MonoBehaviour:
   sprite:
   - {fileID: 21300000, guid: 81bd995caacf7784bb459223eed3a5df, type: 3}
   - {fileID: 21300000, guid: 284a5d090e09bb24c971d16803fc6ec2, type: 3}
-  - {fileID: 21300000, guid: 344e05aa96f490a48925c6f403a2ec68, type: 3}
   unitName: predator

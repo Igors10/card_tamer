@@ -19,7 +19,7 @@ public class FightManager : MonoBehaviour
     [SerializeField] Transform guessRow;
     [SerializeField] RectTransform playerCardSpot; // fighting cards are shown big here: yours on the left
     [SerializeField] RectTransform opponentCardSpot; // opponent's on the right
-    [SerializeField] AutoFade versus; // between the shown cards until the dice appear
+    [SerializeField] AutoFade versus; // between the shown cards until the clash windup
     [SerializeField] TMPro.TMP_Text fightText; // between the shown cards after the clash: who won
     [SerializeField] float displayScale = 1.1f;
     [SerializeField] float cardMoveTime = 0.35f;
@@ -56,6 +56,13 @@ public class FightManager : MonoBehaviour
     [SerializeField] float shockwaveTime = 0.35f;
     [SerializeField] float otherCardKnock = 9f; // the other shown card gets knocked a bit
     [SerializeField] float pauseBeforeUnit = 0.3f; // a beat between the card landing and its unit appearing (so the unit doesn't look like it comes out of the card)
+
+    [Header("Power counters")]
+    [SerializeField] bool countersAtVersus = true; // on both sides of the VS text, off: on the corners of the shown cards
+    [SerializeField] bool showPowerBonus = false; // the "+3" next to a counter when its power changes
+    public bool ShowPowerBonus => showPowerBonus;
+    [SerializeField] Transform playerCounterSpot; // left of the VS text, hidden until both units are out
+    [SerializeField] Transform opponentCounterSpot; // right of it
 
     [Header("input")]
     [SerializeField] float attackDropHeight = 0.35f; // card has to be dropped above this part of the screen to attack
@@ -106,6 +113,12 @@ public class FightManager : MonoBehaviour
 
     [Header("Dragon")]
     [SerializeField] FireballShot fireballPrefab; // shot at the card the Dragon knocks out
+
+    [Header("Bandit")]
+    [SerializeField] UIParticleBurst smokeBurst; // puffs over every card of the row when they get hidden
+    [SerializeField] float handRiseTime = 0.4f; // Bandit is back in its row and your hand is up before the smoke
+    [SerializeField] float smokeCoverTime = 0.18f; // the cards turn over and swap once the smoke covers them
+    [SerializeField] float smokeClearTime = 0.7f;
 
     // current fight
     [HideInInspector] public Unit attacker;
@@ -209,6 +222,11 @@ public class FightManager : MonoBehaviour
     /// The local player is answering a ChooseCard question (Lock, Phantom, Seer...)
     /// </summary>
     public bool ChoosingCard => choiceOptions != null;
+
+    /// <summary>
+    /// The local player's ChooseCard has an arrow (Lock, Joker scramble): options act like attack targets, no glow or highlight
+    /// </summary>
+    public bool AimingChoice { get; private set; }
 
     /// <summary>
     /// Local player clicked a card while choosing a target (or a card to swap places with). Returns true if it was used
@@ -420,14 +438,36 @@ public class FightManager : MonoBehaviour
 
         Transform spot = (card.player == GameManager.instance.player) ? playerSpot : opponentSpot;
         Unit unit = GameManager.instance.fieldManager.SpawnFightUnit(card, spot.position);
-        unit.MovePowerCounterToCard(card);
+        PlacePowerCounter(unit);
         card.GetStartingPower();
         setUnit(unit);
+        // the defender is out: both fighters' dice start rolling (the click stops them right away)
+        bool bothOut = attacker != null && defender != null;
+        if (bothOut) StartBaseRolls();
+        ShowCounterSpots(bothOut);
 
         // entrance: drop with squash, sunburst presenter, jump with stretch
         while (unit.IsSpawning) yield return null;
         unit.unitPresenter.gameObject.SetActive(true);
         yield return unit.EntranceAnimation();
+    }
+
+    void PlacePowerCounter(Unit unit)
+    {
+        if (!countersAtVersus) unit.MovePowerCounterToCard(unit.card);
+        else unit.MovePowerCounterTo((unit.card.player == GameManager.instance.player) ? playerCounterSpot : opponentCounterSpot, Vector3.zero);
+    }
+
+    // both counters pop in together, next to the VS text
+    void ShowCounterSpots(bool show)
+    {
+        foreach (Transform spot in new Transform[] { playerCounterSpot, opponentCounterSpot })
+        {
+            spot.gameObject.SetActive(show);
+            spot.SetAsLastSibling(); // above the shown cards
+            if (show) Animations.instance.PopAnim(spot.gameObject, 0.3f, 0.25f);
+        }
+        versus.transform.SetAsLastSibling(); // a counter that got really big never covers the VS text
     }
 
     /// <summary>
@@ -462,7 +502,7 @@ public class FightManager : MonoBehaviour
     /// <summary>
     /// The card swings up into its spot like a card shown in a board game: pulls back, then rotates past upright to a small tilt
     /// the other way and grows (stretching, leaving afterimages), overshooting a bit. Lands with a freeze,
-    /// a pulse, particles, shake and a thud. Moving up a bit faster than sideways gives the arc
+    /// a pulse, shake and a thud. Moving up a bit faster than sideways gives the arc
     /// </summary>
     IEnumerator CardEntrance(Card card, Vector3 startPos, Vector3 endPos, float startAngle, float endAngle)
     {
@@ -520,10 +560,9 @@ public class FightManager : MonoBehaviour
         card.holdFace = false;
         card.ShowFace();
 
-        // LANDING: thud, shake, particles, a pulse, the other card gets knocked, a split second freeze
+        // LANDING: thud, shake, a pulse, the other card gets knocked, a split second freeze
         AudioManager.instance.PlaySFX("HitSFX", 0.35f, 1.3f);
         GameManager.instance.mainCamera.Shake(entranceShake, 0.2f);
-        ParticleManager.instance.SpawnVFX(endPos, "HitVFX", true);
         StartCoroutine(FadeGhost(card.CreateGhost(new Color(ghostColor.r, ghostColor.g, ghostColor.b, 0.8f)), shockwaveScale, shockwaveTime));
         foreach (Card other in homeParents.Keys) if (other != card && other != null && other.onDisplay) Animations.instance.ShakeAnim(other.gameObject, otherCardKnock, 0.25f);
 
@@ -684,6 +723,11 @@ public class FightManager : MonoBehaviour
     /// </summary>
     public bool Clashing { get; private set; }
 
+    /// <summary>
+    /// Bandit hides your cards: the hand is up for the rest of the clash, so you see it
+    /// </summary>
+    public bool ShowHandInClash { get; private set; }
+
     // destroyed or knocked out cards don't go back to the row
     static bool BackInRow(Card card) => card == null || !card.player.cardsOnField.Contains(card) || card.InHandLayout;
 
@@ -691,6 +735,7 @@ public class FightManager : MonoBehaviour
     {
         fighting = true;
         Clashing = true;
+        ShowHandInClash = false;
         Animations.instance.EndSkipPhase(); // in case the last fight didn't finish
         GameManager gm = GameManager.instance;
         ExecuteManager executeManager = gm.executeManager;
@@ -760,7 +805,7 @@ public class FightManager : MonoBehaviour
         yield return UseSavedPowerUps(attacker);
         yield return UseSavedPowerUps(defender);
 
-        // clicks skip one phase at a time: to the windup, then to the cheering, then the card is back in its row
+        // clicks skip one phase at a time: to the windup, then (after the unskippable clash and cheering) the card is back in its row
         Animations.instance.BeginSkipPhase();
         yield return Animations.instance.SkippablePause(beforeResultPause);
 
@@ -788,7 +833,7 @@ public class FightManager : MonoBehaviour
         Coroutine attackerDiceFade = StartCoroutine(attacker.QuickFadeDice());
         yield return defender.QuickFadeDice();
         yield return attackerDiceFade;
-        yield return ClashUnits(attacker, defender);
+        yield return ClashUnits(attacker, defender, loser);
         ShowFightText(winnerCard.cardName + " won!");
 
         StartCoroutine(RecoilUnit(winner));
@@ -798,9 +843,9 @@ public class FightManager : MonoBehaviour
         {
             // a sticker saved the loser, no cheering (the next click goes to the return)
             StopCoroutine(celebration);
-            Animations.instance.BeginSkipPhase();
         }
-        else yield return celebration; // the winner cheers to the end (a skipped knock out ends sooner than the cheering)
+        else yield return celebration; // the winner cheers to the end
+        Animations.instance.BeginSkipPhase(); // the clash result was shown, the next click skips to the return
         RecordFightStats(winnerCard, loserCard, loser == null || loser.knockedOut);
 
         // Rat buddy: about your card, the winner or the knocked out one
@@ -834,7 +879,7 @@ public class FightManager : MonoBehaviour
         Clashing = false;
         Animations.instance.EndSkipPhase();
 
-        // Phantom: copies of knocked out cards go away, the owner picks again which one is the phantom
+        // Phantom: copies of knocked out cards go away, the game picks again which one is the phantom
         yield return UpdatePhantom(attackerCard);
         yield return UpdatePhantom(defenderCard);
 
@@ -873,21 +918,29 @@ public class FightManager : MonoBehaviour
     /// </summary>
     IEnumerator RollBasePower()
     {
+        if (attackerDie == null) StartBaseRolls();
+        yield return attackerDie;
+        yield return defenderDie;
+        attackerDie = null;
+        defenderDie = null;
+        GameManager.instance.managerUI.NewHint("");
+        RatBuddy.instance.ClearHint("FightHint");
+    }
+
+    Coroutine attackerDie, defenderDie; // base power rolls, running from the moment the defender is out
+
+    /// <summary>
+    /// The defender is out: both fighters' dice start rolling and can be stopped with a click right away
+    /// </summary>
+    void StartBaseRolls()
+    {
         // results are rolled up front (attacker's dice, then the defender's), so online both games get the same numbers whichever die stops first
         int[] attackerRolls = RollBaseDice(attacker);
         int[] defenderRolls = RollBaseDice(defender);
-
-        // the rat explains rolling first, the dice start after
         RatBuddy.instance.Hint("FightHint");
-        yield return RatBuddy.instance.WaitUntilQuiet();
         GameManager.instance.managerUI.NewHint("Click to roll your power!");
-        if (versus.gameObject.activeSelf) versus.FadeOut();
-        Coroutine attackerDie = StartCoroutine(attacker.RollBasePower(attackerRolls));
-        Coroutine defenderDie = StartCoroutine(defender.RollBasePower(defenderRolls));
-        yield return attackerDie;
-        yield return defenderDie;
-        GameManager.instance.managerUI.NewHint("");
-        RatBuddy.instance.ClearHint("FightHint");
+        attackerDie = StartCoroutine(attacker.RollBasePower(attackerRolls));
+        defenderDie = StartCoroutine(defender.RollBasePower(defenderRolls));
     }
 
     /// <summary>
@@ -910,6 +963,7 @@ public class FightManager : MonoBehaviour
     public IEnumerator AddPower(Unit unit, int amount)
     {
         if (unit == null || amount == 0) yield break;
+        yield return unit.PowerDip();
         unit.card.GainPower(amount);
         yield return Animations.instance.StepPause(powerGainPause);
     }
@@ -1036,7 +1090,7 @@ public class FightManager : MonoBehaviour
                 yield return notifier.Show(strip, "Scrambling stickers");
                 // a face down joker doesn't pop, that would show the opponent which card it is
                 if (!joker.HiddenFromLocalPlayer) Animations.instance.PopAnim(joker.gameObject, 0.3f, 0.25f);
-                yield return ChooseCard(turnPlayer, new List<Card>(opponent.cardsOnField), "Click an opponent card to scramble its stickers", false);
+                yield return ChooseCard(turnPlayer, new List<Card>(opponent.cardsOnField), "Click an opponent card to scramble its stickers", false, joker);
                 if (chosenCard != null)
                 {
                     Card scrambled = chosenCard;
@@ -1162,7 +1216,7 @@ public class FightManager : MonoBehaviour
                 yield return notifier.Show(strip, "Locking a card");
                 // a face down lock doesn't pop, that would show the opponent which card it is
                 if (!lockCard.HiddenFromLocalPlayer) Animations.instance.PopAnim(lockCard.gameObject, 0.3f, 0.25f);
-                yield return ChooseCard(turnPlayer, unlocked, "Click an opponent card to lock", false);
+                yield return ChooseCard(turnPlayer, unlocked, "Click an opponent card to lock", false, lockCard);
                 if (chosenCard != null)
                 {
                     Card locked = chosenCard;
@@ -1290,8 +1344,42 @@ public class FightManager : MonoBehaviour
         yield return ChooseCard(card.player, hidden, "Click a face down card to swap places with (right click to stay)", true);
         if (chosenCard == null) yield break;
 
+        SwapPlaces(card, chosenCard);
+    }
+
+    /// <summary>
+    /// Bandit: goes back to its row first, then smoke covers the whole row, under it all cards of its owner turn face down and it swaps places with a random one
+    /// </summary>
+    public IEnumerator HideAllAndSwap(Card card)
+    {
         List<Card> field = card.player.cardsOnField;
-        int a = field.IndexOf(card), b = field.IndexOf(chosenCard);
+        if (card.player == GameManager.instance.player) ShowHandInClash = true;
+        yield return ReturnCard(card);
+        yield return new WaitForSeconds(handRiseTime); // not skippable, the smoke has to start where the cards end up
+
+        foreach (Card fieldCard in field) UIParticleBurst.SpawnOn(smokeBurst, fieldCard.transform);
+        AudioManager.instance.PlaySFX("CardPlaySFX");
+        yield return Animations.instance.StepPause(smokeCoverTime);
+
+        foreach (Card fieldCard in field)
+        {
+            if (!fieldCard.faceDown && fieldCard != card) card.stats.banditHides++;
+            fieldCard.SetFaceDown(true);
+        }
+
+        // picked with GameRandom, so online both games swap the same cards
+        List<Card> others = field.FindAll(other => other != card);
+        if (others.Count > 0) SwapPlaces(card, others[GameRandom.Range(0, others.Count)]);
+        yield return Animations.instance.StepPause(smokeClearTime);
+    }
+
+    /// <summary>
+    /// Two cards of the same row trade places
+    /// </summary>
+    void SwapPlaces(Card card, Card other)
+    {
+        List<Card> field = card.player.cardsOnField;
+        int a = field.IndexOf(card), b = field.IndexOf(other);
         (field[a], field[b]) = (field[b], field[a]);
         GameManager.instance.handManager.UpdateHandVisuals(card.player);
         AudioManager.instance.PlaySFX("UnitMoveSFX");
@@ -1301,7 +1389,7 @@ public class FightManager : MonoBehaviour
     /// The player picks one of the cards, the result is in chosenCard (null = skipped).
     /// Local player clicks (right click skips if allowed), the bot picks at random (skips half of the time if allowed)
     /// </summary>
-    IEnumerator ChooseCard(Player chooser, List<Card> options, string hint, bool canSkip)
+    IEnumerator ChooseCard(Player chooser, List<Card> options, string hint, bool canSkip, Card arrowFrom = null)
     {
         chosenCard = null;
         if (options.Count == 0) yield break;
@@ -1318,11 +1406,14 @@ public class FightManager : MonoBehaviour
         choiceAnswered = false;
         choiceSent = false;
         bool local = chooser == GameManager.instance.player;
-        // the options glow, the hovered one gets highlighted (Card.OnHover)
+        // the options glow, the hovered one gets highlighted (Card.OnHover).
+        // With an arrow it looks like picking an attack target instead: arrow to the mouse, the hovered card comes forward
         if (local)
         {
             choiceOptions = options;
-            foreach (Card option in options) option.CardGlow(true);
+            AimingChoice = arrowFrom != null;
+            if (AimingChoice) targetArrow.Show(arrowFrom.transform);
+            else foreach (Card option in options) option.CardGlow(true);
         }
         GameManager.instance.managerUI.NewHint(local ? hint : chooser.playerName + " is choosing...");
 
@@ -1333,6 +1424,8 @@ public class FightManager : MonoBehaviour
         }
 
         foreach (Card option in options) if (option != null) option.HighlightCard(false);
+        if (AimingChoice) targetArrow.Hide();
+        AimingChoice = false;
         choiceOptions = null;
         pendingOptions = null;
         GameManager.instance.managerUI.NewHint("");
@@ -1459,7 +1552,7 @@ public class FightManager : MonoBehaviour
 
     /// <summary>
     /// After a fight: a knocked out phantom just disappears, a knocked out main card takes its phantom with it.
-    /// If both are still on the field they are revealed and the owner picks again which one is the phantom
+    /// If both are still on the field they are revealed and the game picks again at random which one is the phantom
     /// </summary>
     IEnumerator UpdatePhantom(Card card)
     {
@@ -1478,14 +1571,20 @@ public class FightManager : MonoBehaviour
         if (GameManager.instance.GetOpponentOfPlayer(card.player).cardsOnField.Count == 0) yield break;
 
         yield return Reveal(twin);
-        yield return ChooseCard(card.player, new List<Card> { card, twin }, "Click the card that should be the phantom", false);
 
-        Card phantom = (chosenCard != null) ? chosenCard : card;
+        // the game picks the phantom at random (GameRandom, same on both games online), the opponent can't see which one it is again
+        Card phantom = (GameRandom.Range(0, 2) == 0) ? card : twin;
         Card main = phantom.twin;
         phantom.isPhantom = true;
         main.isPhantom = false;
+        phantom.phantomRevealed = false;
+        main.phantomRevealed = false;
         phantom.Refresh();
         main.Refresh();
+        // both pop, so the opponent can't tell them apart
+        Animations.instance.PopAnim(card.gameObject, 0.4f, 0.3f);
+        Animations.instance.PopAnim(twin.gameObject, 0.4f, 0.3f);
+        yield return Animations.instance.SkippablePause(0.3f);
     }
 
     /// <summary>
@@ -1668,7 +1767,7 @@ public class FightManager : MonoBehaviour
     /// <summary>
     /// Both fighting units lift into the air, pull back and fly at each other. Ends at the hit
     /// </summary>
-    IEnumerator ClashUnits(Unit first, Unit second)
+    IEnumerator ClashUnits(Unit first, Unit second, Unit loser)
     {
         clashRest.Clear();
         first.PinPowerCounter();
@@ -1695,13 +1794,15 @@ public class FightManager : MonoBehaviour
             yield return null;
         }
 
-        // pulling back: squashing down and shaking harder and harder, like a spring getting loaded
+        // pulling back: squashing down and shaking harder and harder, like a spring getting loaded (not skippable from here to the end of the cheering, so it's clear who won)
         Animations.instance.BeginSkipPhase();
+        if (versus.gameObject.activeSelf) versus.FadeOut();
+        loser.FadeOutPowerCounter();
         Vector3 aLifted = aRest + lift, bLifted = bRest + lift;
         Vector3 aLiftedScale = aRestScale * clashLiftScale, bLiftedScale = bRestScale * clashLiftScale;
         Vector3 aBack = aLifted - aToB * clashWindupDistance, bBack = bLifted + aToB * clashWindupDistance;
         t = 0;
-        while (t < clashWindupTime + clashWindupHold && !Animations.instance.Skipping)
+        while (t < clashWindupTime + clashWindupHold)
         {
             t += Time.deltaTime;
             float pullT = Mathf.Clamp01(t / clashWindupTime);
@@ -1719,7 +1820,7 @@ public class FightManager : MonoBehaviour
         Vector3 aHit = middle - aToB * clashHitGap / 2f;
         Vector3 bHit = middle + aToB * clashHitGap / 2f;
         t = 0;
-        while (t < clashFlyTime && !Animations.instance.Skipping)
+        while (t < clashFlyTime)
         {
             t += Time.deltaTime;
             float clampedT = Mathf.Clamp01(t / clashFlyTime);
@@ -1761,7 +1862,7 @@ public class FightManager : MonoBehaviour
         Vector3 recoilPos = startPos + away.normalized * winnerRecoilDistance;
 
         float t = 0;
-        while (t < winnerRecoilTime && unit != null && !Animations.instance.Skipping)
+        while (t < winnerRecoilTime && unit != null)
         {
             t += Time.deltaTime;
             float clampedT = Mathf.Clamp01(t / winnerRecoilTime);
@@ -1777,10 +1878,10 @@ public class FightManager : MonoBehaviour
     /// </summary>
     IEnumerator CheerAndDiscard(Unit winner, Unit loser, Card loserCard, bool beastDestroys)
     {
-        yield return Animations.instance.SkippablePause(winnerRecoilTime);
+        yield return new WaitForSeconds(winnerRecoilTime);
         yield return new WaitUntil(() => loser == null || loser.knockedOut);
         if (!beastDestroys) StartCoroutine(DiscardCard(loserCard)); // Beast cuts the card in half instead (DestroyBeatenCard)
-        yield return Animations.instance.SkippablePause(winnerCheerDelay);
+        yield return new WaitForSeconds(winnerCheerDelay);
         yield return CheerUnit(winner);
     }
 
@@ -1789,18 +1890,21 @@ public class FightManager : MonoBehaviour
     /// </summary>
     IEnumerator CheerUnit(Unit unit)
     {
-        Animations.instance.BeginSkipPhase();
         if (unit == null) yield break;
         Transform unitTransform = unit.transform;
         Vector3 restPos = unitTransform.position;
-        for (int hop = 0; hop < winnerCheerHops && !Animations.instance.Skipping; hop++)
+
+        // your card won: confetti from the bottom corners (with its sound)
+        if (unit.card.player == GameManager.instance.player) UIConfetti.instance.Burst();
+
+        for (int hop = 0; hop < winnerCheerHops; hop++)
         {
             bool lastHop = hop == winnerCheerHops - 1;
             float height = winnerCheerHeight * (lastHop ? winnerCheerFinalHopMod : 1f);
             float hopTime = winnerCheerHopTime * (lastHop ? Mathf.Sqrt(winnerCheerFinalHopMod) : 1f);
 
             float t = 0;
-            while (t < hopTime && !Animations.instance.Skipping)
+            while (t < hopTime)
             {
                 if (unit == null) yield break;
                 t += Time.deltaTime;
@@ -1811,7 +1915,7 @@ public class FightManager : MonoBehaviour
             if (unit == null) yield break;
             unitTransform.position = restPos;
             unit.PlaySquash(winnerCheerSquash * (lastHop ? 1.5f : 1f), winnerCheerLandPause * 2f);
-            if (!lastHop) yield return Animations.instance.SkippablePause(winnerCheerLandPause);
+            if (!lastHop) yield return new WaitForSeconds(winnerCheerLandPause);
         }
     }
 

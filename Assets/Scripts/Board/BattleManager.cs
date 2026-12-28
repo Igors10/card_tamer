@@ -24,6 +24,7 @@ public class BattleManager : MonoBehaviour // info@entrypoint.lv
     public GameObject dmgParticlePrefab;
     
     [Header("round end")]
+    [SerializeField] GameObject roundEndsText; // ransom word, flies in and off by itself (AutoFade) and turns off
     [SerializeField] GameObject knockedUnitsMessege;
     [SerializeField] float deathThinkingTime;
     [SerializeField] float deathChoosingTime;
@@ -117,10 +118,10 @@ public class BattleManager : MonoBehaviour // info@entrypoint.lv
         death.gameObject.SetActive(false);
         */
         // ROUND ENDS
-        GameManager.instance.managerUI.StateChangeMessage("Round " + GameManager.instance.roundNr + " ends");
+        roundEndsText.SetActive(true);
 
         // pause while "round ends" text is on the screen
-        while (GameManager.instance.managerUI.stateTransitionObj.activeSelf)
+        while (roundEndsText.activeSelf)
         {
             yield return null;
         }

@@ -259,6 +259,9 @@ public class FieldManager : MonoBehaviour
         DisableAllSlots();
     }
 
+    [SerializeField] bool spawnStars = false; // StarsVFX on spawned units (off for now)
+    public bool SpawnStars => spawnStars;
+
     public void SpawnUnit(Card cardToSpawn, Field fieldToSpawnOn)
     {
         // checking if field is full already
@@ -272,7 +275,7 @@ public class FieldManager : MonoBehaviour
         newUnit.PlaySpawnAnim();
 
         // Plays spawning "poof" VFX (special units play their own when they land)
-        if (!newUnit.IsSpecial) ParticleManager.instance.SpawnVFX(newUnitObj.transform.position, "SpawnVFX");
+        if (spawnStars && !newUnit.IsSpecial) ParticleManager.instance.SpawnVFX(newUnitObj.transform.position, "StarsVFX");
 
         // playing soundeffect
         AudioManager.instance.PlaySFX("CardPlaySFX", 0.6f);
@@ -292,7 +295,7 @@ public class FieldManager : MonoBehaviour
         newUnit.PlaySpawnAnim();
 
         // Plays spawning "poof" VFX (special units play their own when they land)
-        if (!newUnit.IsSpecial) ParticleManager.instance.SpawnVFX(newUnitObj.transform.position, "SpawnVFX");
+        if (spawnStars && !newUnit.IsSpecial) ParticleManager.instance.SpawnVFX(newUnitObj.transform.position, "StarsVFX");
         AudioManager.instance.PlaySFX("CardPlaySFX", 0.6f);
 
         unitList.Add(newUnit);

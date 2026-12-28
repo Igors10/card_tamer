@@ -24,6 +24,9 @@ public class EffectNotifier : MonoBehaviour
     [Header("card in the player's hand")]
     [SerializeField] Vector2 aboveCardOffset = new Vector2(0f, 135f); // from the top of the card, the sticker sits right above it
 
+    [Header("opponent")]
+    [SerializeField] Vector2 opponentOffset = new Vector2(-150f, 0f); // from the mirrored spot, so it doesn't cover the power counter of their shown card
+
     Vector3 playerPosition;
     bool playerPositionSaved;
     Unit stickerUnit; // a fighting unit showing its own sticker under itself instead of the notifier (null: the notifier is used)
@@ -52,7 +55,8 @@ public class EffectNotifier : MonoBehaviour
 
         // the opponent's one is mirrored to the top right, near their hand (the parent is centered on the screen)
         if (!playerPositionSaved) { playerPosition = transform.localPosition; playerPositionSaved = true; }
-        transform.localPosition = (p == GameManager.instance.player) ? playerPosition : new Vector3(-playerPosition.x, -playerPosition.y, playerPosition.z);
+        transform.localPosition = (p == GameManager.instance.player) ? playerPosition
+            : new Vector3(-playerPosition.x + opponentOffset.x, -playerPosition.y + opponentOffset.y, playerPosition.z);
         // a card in the player's hand: right above that card
         if (p == GameManager.instance.player && p.cardsInHand.Contains(owner))
         {

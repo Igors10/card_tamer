@@ -195,6 +195,7 @@ RectTransform:
   - {fileID: 733787733460047037}
   - {fileID: 2042407455163230566}
   - {fileID: 3858920511680457515}
+  - {fileID: 6857848691040111031}
   - {fileID: 7856497688042729819}
   m_Father: {fileID: 407329192590060156}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -1653,6 +1654,67 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!1 &5753436995528200655
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6857848691040111031}
+  - component: {fileID: 6702596751754660029}
+  m_Layer: 0
+  m_Name: phantomSparkles
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!224 &6857848691040111031
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5753436995528200655}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2949659935286557338}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: -20}
+  m_SizeDelta: {x: 220, y: 330}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &6702596751754660029
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5753436995528200655}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ad1990ae9d054b24c895ec9b495d3b0f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UISparkles
+  sprites:
+  - {fileID: 21300000, guid: 1e5e07ccfe9fb9344a032e630a0fb811, type: 3}
+  count: 12
+  sizeRange: {x: 14, y: 34}
+  colors:
+  - {r: 1, g: 1, b: 1, a: 0.9}
+  - {r: 0.85, g: 0.7, b: 1, a: 0.9}
+  - {r: 0.7, g: 0.5, b: 1, a: 0.8}
+  lifetimeRange: {x: 1.2, y: 2.4}
+  riseSpeedRange: {x: 20, y: 60}
+  sway: 10
+  swayFrequency: 2
+  maxSpin: 90
 --- !u!1 &5823144304564239770
 GameObject:
   m_ObjectHideFlags: 0
@@ -1918,6 +1980,10 @@ MonoBehaviour:
   targeted: 0
   aimOffsetY: 40
   aimScale: 1.1
+  phantomTint: {r: 0.6, g: 0.35, b: 0.9, a: 1}
+  phantomTintAmount: 0.5
+  phantomSparkles: {fileID: 5753436995528200655}
+  phantomRevealed: 0
   flipTime: 0.3
   holdFace: 0
   isDragged: 0

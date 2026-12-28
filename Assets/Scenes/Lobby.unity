@@ -1790,7 +1790,8 @@ PrefabInstance:
       value: Guest
       objectReference: {fileID: 0}
     m_RemovedComponents: []
-    m_RemovedGameObjects: []
+    m_RemovedGameObjects:
+    - {fileID: 9008303366585326193, guid: b82127c3fb31fd844bffb92eaec1f3a8, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: b82127c3fb31fd844bffb92eaec1f3a8, type: 3}
@@ -5044,7 +5045,6 @@ MonoBehaviour:
   panels:
   - {fileID: 148202453}
   - {fileID: 444988176}
-  cardDatabase: {fileID: 11400000, guid: 0f23c4c6d31b9f4489d6137b0906e47d, type: 2}
   readyButton: {fileID: 310804025}
   readyButtonText: {fileID: 310804024}
   startButton: {fileID: 2064215923}
@@ -8202,7 +8202,8 @@ PrefabInstance:
       value: Player1Panel
       objectReference: {fileID: 0}
     m_RemovedComponents: []
-    m_RemovedGameObjects: []
+    m_RemovedGameObjects:
+    - {fileID: 9008303366585326193, guid: b82127c3fb31fd844bffb92eaec1f3a8, type: 3}
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 3725323142228277047, guid: b82127c3fb31fd844bffb92eaec1f3a8, type: 3}
       insertIndex: -1
