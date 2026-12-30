@@ -93,7 +93,7 @@ public class LettersFlyOff : MonoBehaviour
         restStates.Clear();
         foreach (RectTransform letter in letters)
         {
-            if (letter.TryGetComponent(out RansomeNoteLetter ransomLetter)) ransomLetter.StopAllCoroutines(); // the letter's shake would fight the flight
+            if (letter.TryGetComponent(out ShakeEffect shake)) shake.Pause(); // it would fight the flight
             restStates.Add((letter, letter.localPosition, letter.localRotation, letter.localScale));
         }
 
@@ -191,7 +191,7 @@ public class LettersFlyOff : MonoBehaviour
         letter.localScale = rest.scale;
 
         // in place: the letter shakes again right away (if it does), not waiting for the others
-        if (letter.TryGetComponent(out RansomeNoteLetter ransomLetter)) ransomLetter.ResumeShake();
+        if (letter.TryGetComponent(out ShakeEffect shake)) shake.Resume();
     }
 
     /// <summary>

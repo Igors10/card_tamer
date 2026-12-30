@@ -13,11 +13,8 @@ MonoBehaviour:
   m_Name: DiscardDescDial
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
-  - The round is over
   - Now my least favourite part- discarding
-  - My Rat friend likes scissoring
-  - and destroying art.
-  - He's truly evil.
+  - My Evil Rat friend likes destroying art
   - From your cards that lost during the battle he will choose the one he likes the
     least
   - and he'll destroy it, cut it in many pieces with his huge scissors.

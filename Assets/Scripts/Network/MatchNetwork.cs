@@ -16,7 +16,7 @@ public enum CommandType : byte
     AddSticker,     // workshop: sticker put on a card in hand
     Arrange,        // arranging: final order of the field (sent right before Ready)
     Attack,         // battle: attacking card + target
-    Choice,         // battle: card picked when a sticker asks (Seer guess, hide and swap, Lock, Joker scramble), -1 = skipped
+    Choice,         // battle: card picked when a sticker asks (Seer guess, hide and swap, Joker scramble), -1 = skipped
     AttackStart,    // battle: card dragged out to attack, its unit comes out (target comes later with Attack)
     AttackCancel    // battle: the attacker went back before a target was picked
 }
@@ -417,7 +417,7 @@ public class MatchNetwork : NetworkBehaviour
                 if (p.isRemote) D6.StopDice(p, command.index);
                 break;
 
-            // both games, so a color both players picked goes to whoever the server got first
+            // both games, the sender's too
             case CommandType.PickColor:
                 gm.managerUI.workshop.colorSelect.ApplyPick(p, command.color);
                 break;
@@ -513,6 +513,7 @@ public class MatchNetwork : NetworkBehaviour
             : new Sprite[] { PngToSprite(command.layer1), PngToSprite(command.layer2) };
 
         CreatureObj cardData = gm.cardGenerator.ConstructNewCard(command.cardName, sprites, new Sticker(ability, command.onRight), command.color);
+        if (OpponentMenu.instance != null && OpponentMenu.instance.DrawingsBlocked) OpponentMenu.instance.ReplaceDrawing(cardData);
         gm.cardGenerator.CreateCard(cardData, p);
     }
 

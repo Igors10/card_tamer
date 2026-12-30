@@ -27,7 +27,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
     [SerializeField] float effectStickerFadeOut = 0.3f;
     public AutoFade unitPresenter;
     [SerializeField] bool firstSpawnShowcase = true; // zoom in + presenter the first time each unit is played
-    public bool FirstSpawnShowcase => firstSpawnShowcase;
+    public bool FirstSpawnShowcase => firstSpawnShowcase && !FightManager.instance.StarsEntrance;
     [SerializeField] Image unitColorInd;
     [SerializeField] GameObject targetHighlightObj;
 
@@ -116,11 +116,15 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
     [SerializeField] float landSquash = 0.28f;
     bool enteringAnim = true;
 
+    [Header("stars entrance")] // turned on and off in FightManager
+    [SerializeField] float starsEntrancePause = 0.8f; // the unit is seen this long before the fight goes on
+
     [Header("spawn animation")]
     [SerializeField] float spawnDropHeight = 3f;
     [SerializeField] float spawnDropTime = 0.15f;
     [SerializeField] float spawnSquash = 0.3f;
     [SerializeField] float spawnCameraShake = 0.008f;
+    [SerializeField] float spawnStarsScale = 0.02f; // the unit is in world units, the stars in pixels
 
     [Header("special spawn animation")]
     [SerializeField] float specialDropHeightMod = 1.5f; // special units fall from a bit higher and slower, with a little twist on the way down
@@ -328,6 +332,16 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
         orderMarker.gameObject.SetActive(enable);
 
         if (orderNumber != 0) orderMarker.SetNumber(orderNumber);
+    }
+
+    /// <summary>
+    /// The card's drawing changed (OpponentMenu blocks drawings)
+    /// </summary>
+    public void RefreshArt()
+    {
+        sprite.RefreshSprite(card.cardData.unitSprite, card.player.playerColor, card.cardData.secondaryColor);
+        unitColorInd.color = card.cardData.secondaryColor;
+        if (faded) sprite.SetSpriteAlpha(fadedAlpha);
     }
 
     public void RefreshUnitVisuals()
@@ -651,7 +665,26 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
         powerBonus.transform.localScale = Vector3.Scale(powerBonusRestScale, scaleFix);
     }
 
-    public void RemoveFromBoard()
+    /// <summary>
+    /// Unit leaves the fight: it's off the board right away, only its sprite stays to vanish with stars
+    /// </summary>
+    public void Disappear()
+    {
+        if (card != null && card.unit == this) card.unit = null;
+        StopAllCoroutines();
+        ResetSpriteAnims();
+        enabled = false; // no input and updates any more
+
+        // the counters can be moved out of the unit
+        powerUI.SetActive(false);
+        powerBonus.gameObject.SetActive(false);
+        foreach (Transform part in sprite.transform.parent) part.gameObject.SetActive(part == sprite.transform);
+
+        Animations.instance.Disappear(sprite.gameObject, spawnStarsScale);
+        RemoveFromBoard(1f); // the stars are gone by then
+    }
+
+    public void RemoveFromBoard(float destroyDelay = 0f)
     {
         // removes unit reference from field (fighting units aren't on a field)
         if (currentField != null)
@@ -665,7 +698,7 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
         GameManager.instance.fieldManager.unitList.Remove(this);
 
         // remove the gameObject
-        if (this.gameObject != null) Destroy(this.gameObject);
+        if (this.gameObject != null) Destroy(this.gameObject, destroyDelay);
     }
 
     public IEnumerator RollPower()
@@ -817,11 +850,20 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
     // ===============
 
     /// <summary>
-    /// Unit drops onto the field and squashes on landing
+    /// Unit pops up with stars, or drops onto the field and squashes on landing
     /// </summary>
     public void PlaySpawnAnim()
     {
-        spawnRoutine = StartCoroutine(SpawnAnim());
+        bool starsEntrance = FightManager.instance.StarsEntrance;
+        if (!starsEntrance) AudioManager.instance.PlaySFX("CardPlaySFX", 0.6f);
+        spawnRoutine = StartCoroutine(starsEntrance ? StarsSpawnAnim() : SpawnAnim());
+    }
+
+    IEnumerator StarsSpawnAnim()
+    {
+        Animations.instance.Appear(sprite.gameObject, spawnStarsScale);
+        yield return new WaitForSeconds(0.35f); // the pop is over
+        spawnRoutine = null;
     }
 
     IEnumerator SpawnAnim()
@@ -851,13 +893,13 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
         spriteTransform.localRotation = spriteRestRotation;
 
         // landing
+        Animations.instance.AppearStars(spriteTransform.parent, spawnStarsScale);
         if (special)
         {
             GameManager.instance.mainCamera.Shake(spawnCameraShake * specialCameraShakeMod, specialCameraShakeTime);
             PlaySquash(spawnSquash * specialSquashMod, 0.45f);
 
-            // purple poof and sparkles (sound is the same CardPlaySFX as every unit, played in FieldManager.SpawnUnit)
-            if (GameManager.instance.fieldManager.SpawnStars) ParticleManager.instance.SpawnVFX(transform.position, "StarsVFX", false, specialPowerColor);
+            // purple sparkles (sound is the same CardPlaySFX as every unit, played in PlaySpawnAnim)
             ParticleManager.instance.SpawnVFX(transform.position, "BuffVFX", false, specialPowerColor);
         }
         else
@@ -940,6 +982,13 @@ public class Unit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IB
 
     public IEnumerator EntranceAnimation()
     {
+        // it already popped up with stars
+        if (FightManager.instance.StarsEntrance)
+        {
+            yield return Animations.instance.SkippablePause(starsEntrancePause);
+            yield break;
+        }
+
         // disabling idle animation
         sprite.gameObject.GetComponent<CartoonShakeEffect>().enabled = false;
 

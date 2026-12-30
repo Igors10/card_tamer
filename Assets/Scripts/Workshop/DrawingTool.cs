@@ -33,6 +33,8 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     private Vector2Int lastPixelPos;
     [HideInInspector] public bool isDrawing = false;
     public System.Action strokeDone; // mouse let go after drawing
+    public System.Action canvasChanged; // drawn, erased, undone, cleared or loaded: the canvas can be empty now, or not anymore
+    public System.Action canvasLeft; // the cursor went off the canvas (a stroke that goes on outside has to end first)
 
     [HideInInspector] public Texture2D drawingTexture;
     private Stack<Color[]> undoStack = new Stack<Color[]>();
@@ -60,7 +62,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     // tool sounds: loop while the tool is moving, pause when it stops, every new drawing starts them from the beginning
     readonly ToolSound pencilSFX = new ToolSound { name = "PencilDrawingSFX", volume = 1f };
-    readonly ToolSound markerSFX = new ToolSound { name = "MarkerDrawingSFX", volume = 0.6f };
+    readonly ToolSound markerSFX = new ToolSound { name = "MarkerDrawingSFX", volume = 0.35f };
     readonly ToolSound eraserSFX = new ToolSound { name = "EraserSFX", volume = 0.6f };
     const float soundHold = 0.1f; // seconds the tool can stay still before the sound pauses
     ToolSound playingSound; // the last used one
@@ -180,10 +182,17 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         isDrawing = false;
         PauseToolSound();
         strokeDone?.Invoke();
+        canvasChanged?.Invoke();
 
         // back to the selected tool after a right click erase, or to the normal cursor if the stroke ended outside the canvas
         if (isHovered) SetBrushCursor(currentTool);
-        else ResetCursor();
+        else LeaveCanvas();
+    }
+
+    void LeaveCanvas()
+    {
+        ResetCursor();
+        canvasLeft?.Invoke();
     }
 
     // without this small strokes are lost, OnDrag only starts after the pointer moves past the EventSystem drag threshold
@@ -198,7 +207,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     public void OnPointerExit(PointerEventData eventData)
     {
         isHovered = false;
-        if (!isDrawing) ResetCursor(); // keep the brush cursor while a stroke continues outside the canvas
+        if (!isDrawing) LeaveCanvas(); // keep the brush cursor while a stroke continues outside the canvas
     }
 
     // === Brush cursor ===
@@ -303,6 +312,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             PaintPixels(currentPixel.x, currentPixel.y, GetToolColor(activeTool), activeTool == DrawTool.Marker);
             isDrawing = true;
             PlayToolSound(activeTool);
+            canvasChanged?.Invoke();
         }
     }
 
@@ -352,6 +362,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             Color[] previousState = undoStack.Pop();
             drawingTexture.SetPixels(previousState);
             drawingTexture.Apply();
+            canvasChanged?.Invoke();
         }
     }
 
@@ -381,6 +392,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
         drawingTexture.SetPixels(pixels);
         drawingTexture.Apply();
+        canvasChanged?.Invoke();
     }
 
     /// <summary>
@@ -426,6 +438,7 @@ public class DrawingTool : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
         drawingTexture.SetPixels(emptyPixels);
         drawingTexture.Apply();
+        canvasChanged?.Invoke();
     }
 
     /// <summary>

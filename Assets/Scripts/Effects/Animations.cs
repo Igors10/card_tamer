@@ -21,14 +21,58 @@ public class Animations : MonoBehaviour
         instance = this;
     }
 
+    [Header("appearing")]
+    [SerializeField] UIParticleBurst appearStars;
+    [SerializeField] float appearInterval = 0.25f; // between two objects
+
+    /// <summary>
+    /// Turns hidden UI objects on one after another, each pops up with a few stars and a quiet modifier sound
+    /// </summary>
+    public IEnumerator AppearOneByOne(IEnumerable<GameObject> objects)
+    {
+        foreach (GameObject obj in objects)
+        {
+            Appear(obj);
+            yield return new WaitForSeconds(appearInterval);
+        }
+    }
+
+    /// <summary>
+    /// Turns a UI object on, it pops up with a few stars and a quiet modifier sound
+    /// </summary>
+    public void Appear(GameObject obj, float starsScale = 1f)
+    {
+        obj.SetActive(true);
+        AppearStars(obj.transform, starsScale);
+        PopAnim(obj, 0.3f, 0.4f);
+        AudioManager.instance.PlaySFX("BuffSFX", 0.2f, 1.2f);
+    }
+
+    /// <summary>
+    /// The same effect for leaving: it pops and shrinks to nothing with a few stars and the debuff sound
+    /// </summary>
+    public void Disappear(GameObject obj, float starsScale = 1f)
+    {
+        AppearStars(obj.transform, starsScale);
+        StartCoroutine(Pop(obj, 0.3f, 0.4f, true));
+        AudioManager.instance.PlaySFX("DebuffSFX", 0.9f, 0.8f);
+    }
+
+    /// <summary>
+    /// A few stars burst out of a UI object (world space UI needs a small scale)
+    /// </summary>
+    public void AppearStars(Transform target, float scale = 1f) => UIParticleBurst.SpawnOn(appearStars, target, scale: scale, count: 4);
+
     public void PopAnim(GameObject obj, float time, float intensity)
     {
         StartCoroutine(Pop(obj, time, intensity));
     }
 
-    IEnumerator Pop(GameObject obj, float time, float intensity)
+    // vanish: shrinks to nothing after growing instead of going back to its size
+    IEnumerator Pop(GameObject obj, float time, float intensity, bool vanish = false)
     {
         Vector3 startingScale = obj.transform.localScale;
+        Vector3 endScale = vanish ? Vector3.zero : startingScale;
         Vector3 targetScale = startingScale + new Vector3(intensity, intensity, 0f);
         float t = 0;
         float phaseTime = time / 2;
@@ -59,12 +103,12 @@ public class Animations : MonoBehaviour
             float clampedT = t / phaseTime;
             float coolT = clampedT * clampedT;
 
-            Vector3 newScale = Vector3.Lerp(targetScale, startingScale, coolT);
+            Vector3 newScale = Vector3.Lerp(targetScale, endScale, coolT);
             obj.transform.localScale = Vector3.Max(Vector3.zero, newScale);
             yield return null;
         }
 
-        obj.transform.localScale = startingScale;
+        obj.transform.localScale = endScale;
     }
 
     public void ShakeAnim(GameObject obj, float shakeIntensity, float shakeLength)
@@ -218,6 +262,7 @@ public class Animations : MonoBehaviour
     public void BeginSkipPhase() { inPhase = true; phaseStartClicks = clicks; }
     public void EndSkipPhase() { inPhase = false; }
 
+    [HideInInspector] public bool uiClicksSkip; // a full screen UI is open (discard): clicks on it skip too, only buttons don't
     int clicks; // clicks that can skip (not on UI)
     bool inStep;
     bool stepSkipped;
@@ -227,6 +272,7 @@ public class Animations : MonoBehaviour
     private bool IsPointerOverOverlayUI()
     {
         if (EventSystem.current == null) return false;
+        if (uiClicksSkip) return PointerOverControl();
 
         // Set up the pointer event at the current mouse position
         pointerEventData = new PointerEventData(EventSystem.current)

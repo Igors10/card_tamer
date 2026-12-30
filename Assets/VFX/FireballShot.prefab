@@ -132,7 +132,7 @@ MonoBehaviour:
   growTime: 0.12
   wobbleAngle: 8
   wobbleSpeed: 40
-  emberSprite: {fileID: 21300000, guid: 1e5e07ccfe9fb9344a032e630a0fb811, type: 3}
+  emberSprite: {fileID: -2413806693520163455, guid: 0fabc55b833961f45af02cfb125c86f4, type: 3}
   emberColors:
   - {r: 1, g: 0.85, b: 0.3, a: 1}
   - {r: 1, g: 0.5, b: 0.1, a: 1}

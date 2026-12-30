@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Arrow from the attacking unit to the mouse while the player picks a target (or to the picked target when the opponent attacks).
-/// Also from a sticker's card to the mouse while it picks an opponent card (Lock, Joker scramble)
+/// Also from a sticker's card to the mouse while it picks an opponent card (Joker scramble)
 /// </summary>
 public class TargetArrow : MonoBehaviour
 {
@@ -42,7 +42,7 @@ public class TargetArrow : MonoBehaviour
     {
         if (from == null) return;
 
-        // a unit is in the world, a card (Lock picking its target) is UI already
+        // a unit is in the world, a card (Joker picking its target) is UI already
         Vector3 start = (from is RectTransform) ? from.position : Camera.main.WorldToScreenPoint(from.position);
         start.z = 0f;
         Vector3 end = (to != null) ? to.position : Input.mousePosition;

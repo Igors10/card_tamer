@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: NamingHint
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
-  - Click here to name your card
+  - It's beautiful! Now give it a name

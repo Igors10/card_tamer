@@ -48,7 +48,7 @@ public class ManagerUI : MonoBehaviour
     [Header("game over card stats")]
     [SerializeField] bool hideCardNameInStats = false; // "Knocked out 3 units" instead of "Rat knocked out 3 units"
     [SerializeField] bool showStatOnClick = false; // a stat only shows when its card is clicked (clicking another card hides it)
-    [SerializeField] float statDelay = 1.3f; // stats fade in this long after the screen appears (the drawings fade in first)
+    [SerializeField] float statDelay = 0.3f; // stats fade in this long after the last drawing popped up
     [SerializeField] float statFadeTime = 0.5f;
 
     /// <summary>
@@ -220,12 +220,26 @@ public class ManagerUI : MonoBehaviour
         List<Card> cards = GetAllCards(localPlayer);
         List<Card> enemyCards = GetAllCards(GameManager.instance.opponent);
         string[] stats = CardStatTexts.Pick(cards, enemyCards, lostPlayer != localPlayer, hideCardNameInStats);
+        List<GameObject> shownDoodles = new List<GameObject>();
         for (int i = 0; i < gameOverDoodles.Length && i < cards.Count; i++)
         {
-            gameOverDoodles[i].Show(cards[i], stats[i]);
+            gameOverDoodles[i].SetCard(cards[i], stats[i]);
             gameOverDoodles[i].onClick = OnGameOverDoodleClicked;
-            if (!showStatOnClick) gameOverDoodles[i].ShowStat(true, statDelay, statFadeTime);
+            shownDoodles.Add(gameOverDoodles[i].gameObject);
         }
+        StartCoroutine(ShowGameOverDoodles(shownDoodles));
+    }
+
+    /// <summary>
+    /// The drawings pop up one by one once the screen has faded in, then their stats fade in together
+    /// </summary>
+    IEnumerator ShowGameOverDoodles(List<GameObject> doodles)
+    {
+        yield return new WaitForSeconds(gameOverScreen.GetComponent<AutoFade>().fadeInTime);
+        yield return Animations.instance.AppearOneByOne(doodles);
+
+        if (showStatOnClick) yield break;
+        foreach (GameObject doodle in doodles) doodle.GetComponent<GameOverDoodle>().ShowStat(true, statDelay, statFadeTime);
     }
 
     List<Card> GetAllCards(Player p)

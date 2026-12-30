@@ -21,6 +21,7 @@ public class DiscardManager : MonoBehaviour
     [SerializeField] float finalTrembleTime = 0.6f; // chosen unit shakes before getting cut
     [SerializeField] float finalTrembleIntensity = 10f;
     [SerializeField] float hitStopTime = 0.08f; // everything freezes for a split second when the scissors cut
+    [SerializeField] float cutShowTime = 0.5f; // after the cut, can't be skipped so the cut is always seen
     [SerializeField] float afterManualCutTime = 0.7f;
     [SerializeField] float rewardStarSize = 80f;
     [SerializeField] float rewardStarHangTime = 0.25f;
@@ -73,7 +74,8 @@ public class DiscardManager : MonoBehaviour
 
     /// <summary>
     /// After the round: each player's knocked out cards are shown one player after the other (host first on both games),
-    /// Scissor Rat destroys one of them. Picks are rolled before (RollAutoDiscard), -1 = that player lost no cards
+    /// Scissor Rat destroys one of them. Picks are rolled before (RollAutoDiscard), -1 = that player lost no cards.
+    /// Clicks skip one phase at a time: to the picked card, then (after the unskippable cut) to the next player or the end
     /// </summary>
     public IEnumerator StartRoundDiscard(int playerPick, int opponentPick)
     {
@@ -85,7 +87,9 @@ public class DiscardManager : MonoBehaviour
         RoundDiscarding = true;
 
         // little pause before enabling the discards
-        yield return new WaitForSeconds(beforeDiscardTime);
+        Animations.instance.uiClicksSkip = true;
+        Animations.instance.BeginSkipPhase();
+        yield return Animations.instance.SkippablePause(beforeDiscardTime);
 
         bool playerFirst = GameData.localSeat == 0 || GameManager.instance.playerConfig.offlineMatch;
         if (playerFirst)
@@ -100,6 +104,8 @@ public class DiscardManager : MonoBehaviour
         }
 
         yield return HideDiscardUI();
+        Animations.instance.EndSkipPhase();
+        Animations.instance.uiClicksSkip = false;
         FinishDiscard();
         RoundDiscarding = false;
     }
@@ -121,17 +127,36 @@ public class DiscardManager : MonoBehaviour
         bool screenOpen = discardUI.activeSelf;
         if (screenOpen)
         {
-            yield return new WaitForSeconds(afterDiscardTime);
+            yield return ShowResult();
             discardPointer.SetActive(false);
             yield return FadeRow(currentUnits, false);
         }
 
+        Animations.instance.BeginSkipPhase();
         StartDiscard(true);
         List<UnitAtDiscard> row = AssignRow(owner.cardsInDiscard, owner, 0, 0f, owner.cardsInDiscard.Count);
         discardText.text = "Discarding for " + Colored(owner.playerName, owner);
         if (screenOpen) yield return FadeRow(row, true);
 
+        // the rat explains the discard once the screen is open, Scissor Rat waits until it's done
+        if (!RatSmart.instance.discardingExplained && GameManager.instance.player.cardsInDiscard.Count >= 1)
+        {
+            RatSmart.instance.discardingExplained = true;
+            yield return RatSmart.instance.PlayDialogue("DiscardDescDial");
+            Animations.instance.BeginSkipPhase(); // the clicks through the dialogue don't skip the discard
+        }
+
         yield return AutoDiscard(row[pick]);
+    }
+
+    /// <summary>
+    /// Pause to let all the anims play out and let the player understand which card was discarded. Skippable once the cut was seen
+    /// </summary>
+    IEnumerator ShowResult()
+    {
+        yield return new WaitForSeconds(cutShowTime);
+        Animations.instance.BeginSkipPhase();
+        yield return Animations.instance.SkippablePause(afterDiscardTime - cutShowTime);
     }
 
     /// <summary>
@@ -145,7 +170,7 @@ public class DiscardManager : MonoBehaviour
     IEnumerator FadeRow(List<UnitAtDiscard> row, bool fadeIn)
     {
         float t = 0;
-        while (t < rowFadeTime)
+        while (t < rowFadeTime && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             float alpha = Mathf.Clamp01(t / rowFadeTime);
@@ -226,8 +251,7 @@ public class DiscardManager : MonoBehaviour
 
     IEnumerator HideDiscardUI()
     {
-        // pause to let all the anims play out and let player understand which card was discarded
-        if (currentDiscardRandom) yield return new WaitForSeconds(afterDiscardTime);
+        if (currentDiscardRandom) yield return ShowResult();
         else if (unitWasCut) yield return new WaitForSeconds(afterManualCutTime);
 
         // Animating the discard UI disappearance
@@ -235,7 +259,7 @@ public class DiscardManager : MonoBehaviour
         if (discardUI.activeSelf && (currentDiscardRandom || unitWasCut))
         {
             discardUI.GetComponent<AutoFade>().FadeOut(fadeOutTime);
-            yield return new WaitForSeconds(fadeOutTime);
+            yield return Animations.instance.SkippablePause(fadeOutTime);
         }
 
         // resetting discard vals
@@ -298,7 +322,7 @@ public class DiscardManager : MonoBehaviour
         float currentInterval = pointerInterval;
         float thinkingTime = (currentUnits.Count == 1) ? singleCardThinkingTime : ratThinkingTime;
 
-        while (t < thinkingTime)
+        while (t < thinkingTime && !Animations.instance.Skipping)
         {
             t += Time.deltaTime;
             pointerT += Time.deltaTime;
@@ -317,7 +341,8 @@ public class DiscardManager : MonoBehaviour
         }
 
 
-        // the picked card trembles for a moment and gets cut
+        // the picked card trembles for a moment and gets cut (not skippable from here until the cut was seen)
+        Animations.instance.BeginSkipPhase();
         discardAvailable = false;
         MovePointer(chosenUnit.transform.position, false, pointerEndPitch);
         yield return chosenUnit.Tremble(finalTrembleTime, finalTrembleIntensity);

@@ -11,7 +11,7 @@ Transport: Unity Transport through Unity Relay, with lobby codes.
   - Unity packages: com.unity.transport, com.unity.services.multiplayer
     (contains Relay + Authentication)
   - Unity Cloud project "Card game" is linked (Project Settings > Services),
-    Relay is enabled on cloud.unity.com. Environment: production.
+    Relay and Lobby are enabled on cloud.unity.com. Environment: production.
   - Works over the internet with no port forwarding, needs an internet
     connection.
 
@@ -21,7 +21,8 @@ Transport: Unity Transport through Unity Relay, with lobby codes.
 -------------------------------------------------------------------------------
 
 Two players: one HOSTS (their game is the server AND a client at the same time),
-the other JOINS by typing the host's lobby code (6 letters/numbers, e.g. K7Q2XB).
+the other JOINS by typing the host's lobby code (6 letters/numbers, e.g. K7Q2XB)
+or through Quick Match (3a), which finds the code of a random waiting host.
 
 Model for the match itself - the "command model" (details in 3c):
   - Clients never change the game directly. They send intents ("play card 7 in
@@ -284,6 +285,35 @@ Lifetime of the NetworkManager
 
 
 -------------------------------------------------------------------------------
+3a. QUICK MATCH (random opponent)
+-------------------------------------------------------------------------------
+
+"Quick match" -> TitleScreen.QuickMatchButton -> Lobby scene with
+GameData.quickMatch = true. The lobby stays under the loading fog,
+QuickMatch.cs (next to LobbyManager) finds the opponent.
+
+Unity Lobby is only a public LIST of waiting players. Nobody joins the Unity
+lobby itself: an entry holds the host's Relay code, the rest is a normal
+HostAsync / JoinAsync match.
+
+  Every 3s (QuickMatch.Search):
+    1. get the list: same Application.version only, oldest first
+    2. try to join each entry. Not started within 10s = dead, skipped from now on
+    3. nothing to join -> host and post our own entry
+  While hosting it keeps looking, but only joins entries OLDER than its own.
+  So two players who pressed at the same time don't both wait forever, and
+  don't both leave to join each other.
+  Heartbeat every 15s, Unity hides entries that are quiet for 30s.
+  The entry is deleted when a guest connects and on every way out (OnDestroy).
+  If the game is killed it disappears by itself.
+
+  Start: no Ready/Start buttons. The host starts once the guest's nickname has
+  arrived (LobbyClient.nicknameSent) through TryStartMatchServer. If the guest
+  leaves before the Board loads, the search goes on.
+  GameData.joinCode is saved like a typed code, so reconnecting works.
+  After 30s a bot match is offered while the search continues.
+
+-------------------------------------------------------------------------------
 3b. THE MATCH START (Board)
 -------------------------------------------------------------------------------
 
@@ -397,23 +427,24 @@ Attack (CommandType.Attack: index = attacker in the sender's cardsOnField,
   only rolled when the target is a Joker, then the new target), Phantom spot,
   which copy is the phantom after a fight (UpdatePhantom), which card
   Bandit swaps places with after a fight (HideAllAndSwap).
-  End of every turn: the turn player's Scouts reveal a random face down
-  card (ScoutReveals, field order), then their Locks lock a chosen
-  opponent card (LockCards, see Choice), then their Jokers scramble a
+  End of every turn: the turn player's own locked cards unlock (no command,
+  both games do it in Fight), then their Scouts reveal a random face down
+  card (ScoutReveals, field order), then their Locks lock a random
+  opponent card (LockCards, field order), then their Jokers scramble a
   chosen opponent card (JokerScrambles, see Choice): every non-special
   sticker is rolled again with GameRandom, originals come back at round end
   (RestoreScrambledStickers in BattleManager.EndBattleSequence).
 
 Choice (CommandType.Choice: index = option, -1 = skipped)
   FightManager.ChooseCard asks a player to pick a card: Seer guess (options built from seenCards in field order),
-  Sneaky hide and swap, Lock and Joker scramble (turn end, see below). Both games
+  Sneaky hide and swap, Joker scramble (turn end, see below). Both games
   ask the same question with the
   same options list. The chooser's click (or right click skip) goes through
   PickChoice -> SendChoice, both games answer with AnswerChoice when it
   comes back. The other game shows "<name> is choosing...".
-  Lock / Joker: run at the end of FightManager.Fight (LockCards, then
-  JokerScrambles, after the Scouts), before Player.EndTurn, so the next turn
-  only starts once these choices are done. Locked cards can't attack (Player.CanAttackWith).
+  Joker: runs at the end of FightManager.Fight (JokerScrambles, after the
+  Scouts and Locks), before Player.EndTurn, so the next turn only starts once
+  the choice is done. Locked cards can't attack (Player.CanAttackWith).
 
 Starting cards (no command of their own)
   WorkshopDraft (on CardCreationUI/DraftUI). Blank cards are drawn/named, the
@@ -493,6 +524,12 @@ Notes (hand drawn messages instead of a chat, NotesUI)
   The PNG is the note canvas texture (DrawingTool, player color). Hidden in
   bot matches.
 
+Blocking the opponent (OpponentMenu, buttons under their name)
+  All local, nothing is sent and the opponent isn't told. Mute drops incoming
+  notes in NotesUI.ReceiveNote. Block swaps the art of the opponent's cards for
+  random presets (also new ones, in ApplyCreateCard) and can put it back; art
+  isn't in the desync snapshot. Report does nothing yet.
+
 Disconnects (GameManager.OnOpponentLeft)
   How each side finds out:
     host   ConnectionScript.OnRemotePlayerLeft (server saw the guest's
@@ -555,11 +592,11 @@ Match start color (PickColor)
   (WorkshopColorSelect, same screen as bot matches). Select button ->
   SendPickColor, the pencils wait. Unlike the workshop results it's applied by
   BOTH games when it comes back (WorkshopColorSelect.ApplyPick), always
-  allowed by CanApply. Server order decides: a color the other player already
-  locked in is turned down on both games, that player gets a hint and picks
-  again. The other player's locked color fades out on our pencils
-  (PencilButton.SetTaken). Player.SetColor sets the color + its guaranteed
-  sticker (CardDatabase.colorStickers), used only by the local quick start
+  allowed by CanApply. Both players can have the same color.
+  FishNet cuts colors to two decimals (allPlayerColors only has two) and some
+  still arrive 0.01 less, so CardDatabase.GetPlayerColorIndex allows a small
+  difference and LockColor goes back to the exact color.
+  Player.SetColor sets the color + its guaranteed sticker (CardDatabase.colorStickers), used only by the local quick start
   sticker row (cards are sent with their stickers). Until the pick comes in,
   the remote player keeps the Player prefab's color.
 
@@ -593,6 +630,24 @@ Workshop results (CreateCard, DiscardFromHand, AddSticker)
   same cards in the same order.
   Not sent: shop stars (the opponent's stars don't affect this game).
 
+Turn timers (TurnTimer, online only)
+  Every player's own game runs the clock for its own decision. Time's up ->
+  that game decides at random and sends it as the normal command, so there is
+  no timer command and nothing extra to sync. The random pick uses
+  UnityEngine.Random (only one machine runs it).
+    match start 240s (color + starting cards, one clock), workshop 90s,
+    arranging 60s, attack 30s (attacker + target together), sticker choice
+    20s, dice 20s
+  Match start and workshop: the clock only starts once the OTHER player is
+  ready (Player.endStateReady). While both are still busy there is no limit.
+  Waits while the fog is down (reconnecting), while something animates, and
+  while the tutorial rat talks (30s at most per decision).
+  The clock counts real time, but a frozen game doesn't count as waiting.
+  Opponent watchdog: nothing from them for their limit + 20s + 30s (their rat
+  may be talking, we can't see that) -> GameManager.OnOpponentTimedOut, same
+  as if they left.
+  Opponent who never loads the Board: GameManager.opponentLoadTime (40s).
+
 Adding a command (example: play card)
   1. Add to CommandType, add fields to MatchCommand if it needs values.
   2. MatchNetwork: public SendX(...) that fills a MatchCommand + SendCommand.
@@ -625,6 +680,12 @@ Adding a command (example: play card)
   Who starts placing              MatchNetwork.ClientLoaded (firstSeat)
   New command types               CommandType / MatchNetwork.Apply (see 3c)
   When a command may run          MatchNetwork.CanApply
+  Quick Match timing              QuickMatch (inspector, Lobby scene)
+  Who Quick Match can find        QuickMatch.FindEntries
+  Time limits                     TurnTimer (inspector, Board scene)
+  What happens on a timeout       TurnTimer.TimeOut
+  New decision that needs a limit TurnTimer.Decision, LocalDecision,
+                                    OpponentDecision, TimeOut
   Online restart                  ConnectionScript.RestartMatch (+ "Rematch" scene)
 
 Adding a new synced lobby value (done this way: nickname, ready)
@@ -675,9 +736,10 @@ other player types it in. No port forwarding needed.
     still act (short window, button is disabled).
   - LobbyClient objects are destroyed when Board loads. Seat and nicknames
     survive in GameData.
-  - If a player disconnects during the 1.2s before Board loads, Board still
-    loads for whoever is left. The leave happened before the Board existed,
-    so the host can still end up waiting in the fog (rare).
+  - If a player disconnects right before Board loads in a code lobby, Board
+    still loads for whoever is left. They wait up to opponentLoadTime, then it
+    counts as the opponent leaving.
+  - Quick Match has no skill matching or regions, the oldest entry wins.
   - No LAN/offline fallback: without internet you can't host. (FishNet's
     Multipass could run Tugboat next to Unity Transport if this is ever needed.)
   - Relay free tier has usage limits, check the Unity dashboard if the game

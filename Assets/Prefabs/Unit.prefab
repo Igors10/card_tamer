@@ -1183,6 +1183,7 @@ MonoBehaviour:
   powerFlashHold: 0.1
   powerFlashTime: 0.4
   buffStars: {fileID: 4333613156767727527, guid: db9b1c4880a9d3742bd838f17adc8eba, type: 3}
+  starsPerPower: 3
   buffStarsScale: 0.01
   cardCornerOffset: {x: 120, y: 170}
   cardCounterScale: 70
@@ -1222,10 +1223,13 @@ MonoBehaviour:
   jumpAnticipationTime: 0.08
   jumpSquash: 0.18
   landSquash: 0.28
+  starsEntrance: 1
+  starsEntrancePause: 0.8
   spawnDropHeight: 3
   spawnDropTime: 0.15
   spawnSquash: 0.3
   spawnCameraShake: 0
+  spawnStarsScale: 0.02
   specialDropHeightMod: 1.5
   specialDropTimeMod: 1.5
   specialSpins: 0.15
@@ -2430,7 +2434,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3543513521919206070, guid: 0864943ccdfbf704f9db1ef9718d9cbe, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5694557412070491447, guid: 0864943ccdfbf704f9db1ef9718d9cbe, type: 3}
       propertyPath: stayTime

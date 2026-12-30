@@ -49,7 +49,7 @@ public class DeathAnim : MonoBehaviour
     {
         pointing = true;
         sprite.sprite = frame[2];
-        yield return new WaitForSeconds(length);
+        yield return Animations.instance.SkippablePause(length);
 
         pointing = false;
         sprite.sprite = frame[0];

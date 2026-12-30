@@ -19,6 +19,7 @@ public class LobbyManager : MonoBehaviour
     [Header("refs")]
     [SerializeField] LoadingFog loadingFog;
     [SerializeField] PlayerConfigObj playerConfig;
+    [SerializeField] QuickMatch quickMatch; // looks for a random opponent under the fog, the lobby screen never shows then
 
     [Header("connect screen")]
     [SerializeField] GameObject connectScreen; // only shows "opening/looking for the lobby", and host errors with a retry button
@@ -82,6 +83,11 @@ public class LobbyManager : MonoBehaviour
         // the fog stays over the screen while the lobby is being created/found, it lifts once we're in (see Refresh)
         loadingFog.gameObject.SetActive(true);
         fogCovering = true;
+        if (GameData.quickMatch)
+        {
+            quickMatch.StartSearch();
+            return;
+        }
         loadingFog.StartLoading(GetLoadingMessage());
 
         // nothing to type here: hosts open the lobby right away, guests join with the code typed in the main menu
@@ -200,6 +206,12 @@ public class LobbyManager : MonoBehaviour
     /// </summary>
     void OnLocalConnectionStopped(bool wasConnected)
     {
+        // Quick Match goes on searching, also when the host is gone right before the match
+        if (GameData.quickMatch)
+        {
+            matchStarting = false;
+            return;
+        }
         if (matchStarting || transition != null) return;
 
         string message;
@@ -253,6 +265,7 @@ public class LobbyManager : MonoBehaviour
     /// </summary>
     public void Refresh()
     {
+        if (GameData.quickMatch) return; // stays under the fog
         LobbyClient local = LobbyClient.GetLocal();
 
         // our LobbyClient showing up means we're in, switching to the lobby screen
@@ -378,7 +391,8 @@ public class LobbyManager : MonoBehaviour
 
         LobbyClient host = LobbyClient.GetBySeat(0);
         LobbyClient guest = LobbyClient.GetBySeat(1);
-        if (host == null || guest == null || !host.ready.Value || !guest.ready.Value)
+        bool bothReady = GameData.quickMatch || (host != null && guest != null && host.ready.Value && guest.ready.Value);
+        if (host == null || guest == null || !bothReady)
         {
             Refresh();
             return;
@@ -394,6 +408,14 @@ public class LobbyManager : MonoBehaviour
     IEnumerator LoadBoardAfterDelay()
     {
         yield return new WaitForSeconds(matchStartDelay);
+
+        // Quick Match: the opponent left right before the start, searching goes on
+        if (GameData.quickMatch && LobbyClient.GetBySeat(1) == null)
+        {
+            matchStarting = false;
+            if (ConnectionScript.connectionManager != null) ConnectionScript.connectionManager.acceptingPlayers = true;
+            yield break;
+        }
 
         // replacing the lobby with the board for everyone connected
         SceneLoadData sceneLoadData = new SceneLoadData("Board") { ReplaceScenes = ReplaceOption.All };

@@ -57,6 +57,10 @@ public class FightManager : MonoBehaviour
     [SerializeField] float otherCardKnock = 9f; // the other shown card gets knocked a bit
     [SerializeField] float pauseBeforeUnit = 0.3f; // a beat between the card landing and its unit appearing (so the unit doesn't look like it comes out of the card)
 
+    [Header("unit entrance")]
+    [SerializeField] bool starsEntrance = true; // units pop up with stars like the main menu doodles, off: drop, presenter and jump
+    public bool StarsEntrance => starsEntrance;
+
     [Header("Power counters")]
     [SerializeField] bool countersAtVersus = true; // on both sides of the VS text, off: on the corners of the shown cards
     [SerializeField] bool showPowerBonus = false; // the "+3" next to a counter when its power changes
@@ -161,6 +165,12 @@ public class FightManager : MonoBehaviour
             return false;
         }
 
+        StartAttack(card);
+        return true;
+    }
+
+    void StartAttack(Card card)
+    {
         // the hand hides from the moment the card is played (even if it never hides in the round)
         Clashing = true;
 
@@ -169,11 +179,38 @@ public class FightManager : MonoBehaviour
         {
             preparingAttack = true;
             MatchNetwork.instance.SendAttackStart(card.player.cardsOnField.IndexOf(card));
-            return true;
+            return;
         }
 
         StartCoroutine(LocalAttackIntro(card));
-        return true;
+    }
+
+    /// <summary>
+    /// From the start of the local player's turn until their target is picked (cancelling goes back to picking an attacker)
+    /// </summary>
+    public bool PickingAttack => CanAttack(GameManager.instance.player) || preparingAttack || choosingFor != null;
+
+    /// <summary>
+    /// The local player can pick an attacker or a target right now (not while the attacker comes out)
+    /// </summary>
+    public bool CanPickAttack => CanAttack(GameManager.instance.player) || (choosingFor != null && !attackCancelSent);
+
+    /// <summary>
+    /// The timer ran out: a random card attacks, or the one that's already out gets a random target
+    /// </summary>
+    public void PickAttackForPlayer()
+    {
+        Player player = GameManager.instance.player;
+        if (choosingFor != null)
+        {
+            List<Card> targets = GameManager.instance.opponent.cardsOnField;
+            TryPickTarget(targets[Random.Range(0, targets.Count)]);
+        }
+        else if (CanAttack(player))
+        {
+            List<Card> attackers = player.cardsOnField.FindAll(player.CanAttackWith);
+            StartAttack(attackers[Random.Range(0, attackers.Count)]);
+        }
     }
 
     bool preparingAttack; // the attacker is coming out, the target can be picked after its entrance
@@ -219,12 +256,12 @@ public class FightManager : MonoBehaviour
     public bool IsChoiceOption(Card card) => choiceOptions != null && choiceOptions.Contains(card);
 
     /// <summary>
-    /// The local player is answering a ChooseCard question (Lock, Phantom, Seer...)
+    /// The local player is answering a ChooseCard question (Joker scramble, Phantom, Seer...)
     /// </summary>
     public bool ChoosingCard => choiceOptions != null;
 
     /// <summary>
-    /// The local player's ChooseCard has an arrow (Lock, Joker scramble): options act like attack targets, no glow or highlight
+    /// The local player's ChooseCard has an arrow (Joker scramble): options act like attack targets, no glow or highlight
     /// </summary>
     public bool AimingChoice { get; private set; }
 
@@ -340,7 +377,7 @@ public class FightManager : MonoBehaviour
         Card card = remoteAttacker;
         remoteAttacker = null;
         fighting = false;
-        attacker.RemoveFromBoard();
+        attacker.Disappear();
         attacker = null;
         card.currentPower = 0;
         StartCoroutine(ReturnCard(card));
@@ -382,7 +419,7 @@ public class FightManager : MonoBehaviour
         if (choosingFor == null) return;
         Clashing = false;
         targetArrow.Hide();
-        attacker.RemoveFromBoard();
+        attacker.Disappear();
         attacker = null;
 
         Card card = choosingFor;
@@ -446,9 +483,9 @@ public class FightManager : MonoBehaviour
         if (bothOut) StartBaseRolls();
         ShowCounterSpots(bothOut);
 
-        // entrance: drop with squash, sunburst presenter, jump with stretch
+        // entrance: pops up with stars, or drop with squash, sunburst presenter, jump with stretch
         while (unit.IsSpawning) yield return null;
-        unit.unitPresenter.gameObject.SetActive(true);
+        if (!starsEntrance) unit.unitPresenter.gameObject.SetActive(true);
         yield return unit.EntranceAnimation();
     }
 
@@ -774,7 +811,7 @@ public class FightManager : MonoBehaviour
             yield return Reveal(joker);
             yield return StickerMessage<SwapAttackerEffect>(joker, joker.cardName + " swaps the attacker!");
             joker.stats.confused++;
-            attacker.RemoveFromBoard();
+            attacker.Disappear();
             attackingCard.currentPower = 0;
             StartCoroutine(ReturnCard(attackingCard));
             attackingCard = otherAttackers[GameRandom.Range(0, otherAttackers.Count)];
@@ -897,6 +934,7 @@ public class FightManager : MonoBehaviour
         if (gm.player.cardsOnField.Count == 0 || gm.opponent.cardsOnField.Count == 0) gm.battleManager.EndBattle();
         else
         {
+            foreach (Card card in attackingCard.player.cardsOnField) card.SetLocked(false); // they were locked for this turn
             yield return ScoutReveals(attackingCard.player);
             yield return LockCards(attackingCard.player);
             yield return JokerScrambles(attackingCard.player);
@@ -1198,13 +1236,12 @@ public class FightManager : MonoBehaviour
     }
 
     /// <summary>
-    /// End of a battle turn: the opponent's cards this player locked last turn unlock, then every Lock of this player
-    /// locks an opponent card (it can't attack in the opponent's next turn)
+    /// End of a battle turn: every Lock of this player locks a random opponent card (it can't attack in the opponent's next turn,
+    /// unlocks at the end of it). Field order, so online both games lock the same cards
     /// </summary>
     IEnumerator LockCards(Player turnPlayer)
     {
         Player opponent = GameManager.instance.GetOpponentOfPlayer(turnPlayer);
-        foreach (Card card in opponent.cardsOnField) card.SetLocked(false);
 
         yield return RatBuddy.instance.WaitUntilQuiet();
         foreach (Card lockCard in new List<Card>(turnPlayer.cardsOnField))
@@ -1219,17 +1256,12 @@ public class FightManager : MonoBehaviour
                 yield return notifier.Show(strip, "Locking a card");
                 // a face down lock doesn't pop, that would show the opponent which card it is
                 if (!lockCard.HiddenFromLocalPlayer) Animations.instance.PopAnim(lockCard.gameObject, 0.3f, 0.25f);
-                yield return ChooseCard(turnPlayer, unlocked, "Click an opponent card to lock", false, lockCard);
-                if (chosenCard != null)
-                {
-                    Card locked = chosenCard;
-                    lockCard.stats.locks++;
-                    locked.targeted = true;
-                    locked.SetLocked(true, true);
-                    AudioManager.instance.PlaySFX("UnitMoveSFX");
-                    yield return ShowMessage(LockMessage(turnPlayer, locked));
-                    locked.targeted = false;
-                }
+                Card locked = unlocked[GameRandom.Range(0, unlocked.Count)];
+                lockCard.stats.locks++;
+                locked.targeted = true;
+                locked.SetLocked(true, true);
+                yield return ShowMessage(LockMessage(turnPlayer, locked));
+                locked.targeted = false;
                 notifier.Hide();
             }
         }
@@ -1406,6 +1438,7 @@ public class FightManager : MonoBehaviour
 
         // local player clicks, online the pick comes back as a Choice command (also the other player's pick)
         pendingOptions = options;
+        ChoiceNr++;
         choiceAnswered = false;
         choiceSent = false;
         bool local = chooser == GameManager.instance.player;
@@ -1434,6 +1467,7 @@ public class FightManager : MonoBehaviour
         GameManager.instance.managerUI.NewHint("");
     }
 
+    public int ChoiceNr { get; private set; } // counts the questions
     List<Card> pendingOptions; // options of the current question (local or the other player's)
     bool choiceAnswered;
     bool choiceSent;
@@ -1442,6 +1476,14 @@ public class FightManager : MonoBehaviour
     /// Online: a Choice command can only be used while this game is asking the question too
     /// </summary>
     public bool WaitingForChoice => pendingOptions != null && !choiceAnswered;
+
+    /// <summary>
+    /// The timer ran out: a random option
+    /// </summary>
+    public void PickChoiceForPlayer()
+    {
+        if (choiceOptions != null) PickChoice(Random.Range(0, choiceOptions.Count));
+    }
 
     /// <summary>
     /// Local player picked an option (-1 = skipped). Online it goes to the server first
@@ -1481,6 +1523,20 @@ public class FightManager : MonoBehaviour
         StartCoroutine(StartBattleSequence());
     }
 
+    /// <summary>
+    /// First match, right after arranging: the rat explains the board (your cards, the opponent's, the "hidden" icon on your first card), the battle waits
+    /// </summary>
+    IEnumerator RatBoardComment()
+    {
+        GameManager gm = GameManager.instance;
+        if (!GameData.FirstTimePlaying || RatBuddy.instance.WasShown("BoardComment") || gm.player.cardsOnField.Count == 0) yield break;
+
+        yield return new WaitForSeconds(0.6f); // the cards fly from the arrange row to the hand
+        Transform opponentCards = gm.handManager.opponentHand.transform;
+        RatBuddy.instance.CommentAt("BoardComment", gm.handManager.hand.transform, opponentCards, opponentCards, gm.player.cardsOnField[0].HiddenIcon);
+        yield return RatBuddy.instance.WaitUntilQuiet();
+    }
+
     IEnumerator StartBattleSequence()
     {
         GameManager gm = GameManager.instance;
@@ -1489,6 +1545,8 @@ public class FightManager : MonoBehaviour
 
         // the hint from arranging ("It's your opponents turn" after Ready) goes away, the first turn sets its own
         gm.managerUI.NewHint("");
+
+        yield return RatBoardComment();
 
         // Phantom copies appear in a random spot (GameRandom, same on both games online)
         foreach (Player p in new Player[] { first, second })
@@ -1623,9 +1681,7 @@ public class FightManager : MonoBehaviour
     /// </summary>
     IEnumerator KnockOutCard(Card card)
     {
-        Animations.instance.ShakeAnim(card.gameObject, 12f, 0.4f);
         AudioManager.instance.PlaySFX("HitSFX");
-        yield return Animations.instance.SkippablePause(0.4f);
 
         if (card.isPhantom) { RemovePhantom(card); yield break; }
         if (card.twin != null) RemovePhantom(card.twin);
@@ -1968,7 +2024,7 @@ public class FightManager : MonoBehaviour
     void ReturnToField(Unit unit)
     {
         Card card = unit.card;
-        unit.RemoveFromBoard();
+        unit.Disappear();
         card.currentPower = 0;
         card.auraPower = 0;
     }

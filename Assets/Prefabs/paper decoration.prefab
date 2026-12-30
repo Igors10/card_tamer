@@ -101,7 +101,7 @@ GameObject:
   - component: {fileID: 8937901324503783893}
   - component: {fileID: 5634264262664434178}
   - component: {fileID: 8691437386078509751}
-  - component: {fileID: 9027901959931341359}
+  - component: {fileID: 4116524902208336733}
   m_Layer: 0
   m_Name: paper decoration
   m_TagString: Untagged
@@ -196,17 +196,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BillboardEffect
   onStartOnly: 0
---- !u!114 &9027901959931341359
+--- !u!114 &4116524902208336733
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4275954538008721554}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f9ab1780e9436f94ba67d86b4bf2a98f, type: 3}
+  m_Script: {fileID: 11500000, guid: 0bfea843a7b1d994ca6d13129724ad07, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CartoonShakeEffect
-  idleRotateInterval: 1.5
-  idleRotationIntensity: 3
+  m_EditorClassIdentifier: Assembly-CSharp::ShakeEffect
+  interval: 0.6
+  intensity: 0.035

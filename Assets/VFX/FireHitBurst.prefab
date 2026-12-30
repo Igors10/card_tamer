@@ -49,19 +49,30 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIParticleBurst
   sparkSprites:
-  - {fileID: 21300000, guid: 1e5e07ccfe9fb9344a032e630a0fb811, type: 3}
+  - {fileID: -2413806693520163455, guid: 0fabc55b833961f45af02cfb125c86f4, type: 3}
   sparkCount: 12
-  sparkSizeRange: {x: 28, y: 52}
+  sparkSizeRange: {x: 14, y: 32}
   sparkColors:
   - {r: 1, g: 0.6, b: 0.15, a: 1}
   - {r: 1, g: 0.85, b: 0.3, a: 1}
   - {r: 0.9, g: 0.25, b: 0.05, a: 1}
+  accentColors: []
+  accentChance: 0
+  randomColors: 0
+  whitePart: 0
+  sparkMaterial: {fileID: 0}
+  stretch: 1
+  faceMovement: 0
+  startArea: {x: 0, y: 0}
+  direction: 0
+  spread: 360
   speedRange: {x: 300, y: 750}
   upwardBias: 150
   lifetimeRange: {x: 0.45, y: 0.8}
   spinRange: {x: -720, y: 720}
   gravity: 1600
   drag: 3
+  growPart: 0
   ringSprite: {fileID: 21300000, guid: f58720e0ffb8f6542ab3909953c0a20d, type: 3}
   ringStartSize: 60
   ringEndSize: 360

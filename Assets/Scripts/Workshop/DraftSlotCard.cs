@@ -42,8 +42,7 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
 
     public void SetName(string cardName) => nameInput.text = cardName;
 
-    // rat pointer targets
-    public Transform NameField => nameInput.transform;
+    // rat pointer target
     public Transform GalleryButton => galleryButton.transform;
 
     /// <summary>
@@ -52,9 +51,14 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
     public void ShowGalleryButton(bool show) => galleryButton.gameObject.SetActive(show && editable);
 
     /// <summary>
-    /// Art is drawn: the hint goes away (the art can still be clicked to edit it)
+    /// Art is drawn: the hint goes away (the art can still be clicked to edit it) and the name tag shows up
     /// </summary>
-    public void SetHasArt(bool hasArt) => artHint.SetActive(!hasArt);
+    public void SetHasArt(bool hasArt)
+    {
+        artHint.SetActive(!hasArt);
+        SlotCard.ShowNameTag(hasArt);
+        nameInput.gameObject.SetActive(hasArt);
+    }
 
     /// <summary>
     /// Off = art and name are final (quick start sticker step)
@@ -74,12 +78,13 @@ public class DraftSlotCard : MonoBehaviour, IDropHandler, IPointerEnterHandler, 
 
     /// <summary>
     /// The card is ready: the glow behind it and the ready text fade in and stay, the art starts wobbling like a unit
+    /// (off again if a shop card's name is deleted)
     /// </summary>
-    public void PresentReady()
+    public void PresentReady(bool ready = true)
     {
-        artShake.enabled = true;
-        readyGlow.gameObject.SetActive(true);
-        readyText.gameObject.SetActive(true);
+        artShake.enabled = ready;
+        readyGlow.gameObject.SetActive(ready);
+        readyText.gameObject.SetActive(ready);
     }
 
     static DraftSticker DraggedSticker(PointerEventData eventData) => eventData.pointerDrag != null ? eventData.pointerDrag.GetComponent<DraftSticker>() : null;

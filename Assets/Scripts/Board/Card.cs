@@ -41,11 +41,11 @@ public class Card : MonoBehaviour
     [FormerlySerializedAs("revealedIcon")]
     [SerializeField] GameObject hiddenIcon; // your own face down field cards show this, so you know the opponent can't see them
     public Transform HiddenIcon => hiddenIcon.transform; // rat pointer target
-    [SerializeField] GameObject lockedIcon; // Lock: locked cards show this
+    [SerializeField] LockObj lockObj; // Lock: locked cards show this
     [SerializeField] Image guardedIcon; // Guard: a shield flashes over the card when a guard takes the attack for it
     [SerializeField] Image scoutedIcon; // Scout: flashes over the card it reveals
     [FormerlySerializedAs("guardedPopScale")]
-    [SerializeField] float iconPopScale = 1.4f; // flashing icons (shield, scout, lock) start this big and shrink into place
+    [SerializeField] float iconPopScale = 1.4f; // flashing icons (shield, scout) start this big and shrink into place
     [FormerlySerializedAs("guardedPopTime")]
     [SerializeField] float iconPopTime = 0.2f;
     [FormerlySerializedAs("guardedHoldTime")]
@@ -136,7 +136,7 @@ public class Card : MonoBehaviour
     [HideInInspector] public bool onDisplay; // fighting: shown big on the side of the screen, its place in the row waits for it
     [HideInInspector] public int baseRoll; // base power dice result of the current fight (Lowroll)
     [HideInInspector] public bool startedFightFaceDown; // was face down when its current fight started (Ambush)
-    [HideInInspector] public bool locked; // Lock: can't attack in its owner's next turn (unlocks at the end of the locking player's next turn)
+    [HideInInspector] public bool locked; // Lock: can't attack in its owner's next turn (unlocks at the end of that turn)
     [System.NonSerialized] public CardStats stats = new CardStats(); // what the card did this game (game over screen)
     bool specialCostPaid = false;
 
@@ -527,7 +527,7 @@ public class Card : MonoBehaviour
         if (cardOutline != null) cardOutline.color = Colors.instance.BlendColor(player.playerColor, outlineDarken, false);
 
         // SPRITE
-        cardSprite.RefreshSprite(cardData.unitSprite, player.playerColor, cardData.secondaryColor);
+        RefreshArt();
 
         // STICKERS (cards can get new stickers in the workshop)
         AssignAbilies();
@@ -541,6 +541,8 @@ public class Card : MonoBehaviour
         // FACE DOWN
         RefreshFace();
     }
+
+    public void RefreshArt() => cardSprite.RefreshSprite(cardData.unitSprite, player.playerColor, cardData.secondaryColor);
 
     /// <summary>
     /// Workshop: puts an add-on sticker on the card (up to CreatureObj.maxStickers)
@@ -713,6 +715,7 @@ public class Card : MonoBehaviour
     {
         StopSlap();
         if (glowFadeRoutine != null) { StopGlowFade(); glowEffect.SetActive(false); }
+        if (!locked) lockObj.gameObject.SetActive(false); // could still be fading away
 
         // a flip cut short (card hidden or destroyed) finishes instantly
         if (flipRoutine == null) return;
@@ -723,13 +726,15 @@ public class Card : MonoBehaviour
     }
 
     /// <summary>
-    /// Lock: locked cards can't attack and show a lock (over the card back too). Animated = the lock pops in
+    /// Lock: locked cards can't attack and show a lock (over the card back too). Animated = the lock snaps shut.
+    /// Unlocking always plays the lock opening
     /// </summary>
     public void SetLocked(bool isLocked, bool animated = false)
     {
+        if (locked == isLocked) return;
         locked = isLocked;
-        lockedIcon.SetActive(isLocked);
-        if (isLocked && animated) StartCoroutine(PopIconIn(lockedIcon.transform));
+        if (isLocked) lockObj.Lock(animated);
+        else lockObj.Unlock();
     }
 
     /// <summary>
@@ -743,23 +748,23 @@ public class Card : MonoBehaviour
     public IEnumerator FlashScouted() => FlashIcon(scoutedIcon);
 
     /// <summary>
-    /// Icon shrinks into place from big (fading in, if it has a graphic)
+    /// Icon shrinks into place from big, fading in
     /// </summary>
-    IEnumerator PopIconIn(Transform icon, Graphic graphic = null)
+    IEnumerator PopIconIn(Image icon)
     {
-        Color color = (graphic != null) ? graphic.color : Color.white;
+        Color color = icon.color;
         float t = 0;
         while (t < iconPopTime)
         {
             t += Time.deltaTime;
             float clampedT = Mathf.Clamp01(t / iconPopTime);
             float coolT = 1 - Mathf.Pow(1 - clampedT, 3);
-            icon.localScale = Vector3.one * Mathf.Lerp(iconPopScale, 1f, coolT);
-            if (graphic != null) graphic.color = new Color(color.r, color.g, color.b, color.a * clampedT);
+            icon.transform.localScale = Vector3.one * Mathf.Lerp(iconPopScale, 1f, coolT);
+            icon.color = new Color(color.r, color.g, color.b, color.a * clampedT);
             yield return null;
         }
-        icon.localScale = Vector3.one;
-        if (graphic != null) graphic.color = color;
+        icon.transform.localScale = Vector3.one;
+        icon.color = color;
     }
 
     /// <summary>
@@ -773,7 +778,7 @@ public class Card : MonoBehaviour
         icon.color = color;
         icon.gameObject.SetActive(true);
 
-        yield return PopIconIn(iconTransform, icon);
+        yield return PopIconIn(icon);
         yield return new WaitForSeconds(iconHoldTime);
 
         // fades away, growing a little
@@ -808,7 +813,18 @@ public class Card : MonoBehaviour
 
         // sticker strips are hidden under the back (the special star would stick out and give the card away)
         foreach (Ability strip in abilities) strip.gameObject.SetActive(strip.abilityData != null && !showBack);
-        nameTag.gameObject.SetActive(!showBack); // the name tag would stick out of the back and give the card away
+        nameTag.gameObject.SetActive(!showBack && !nameTagOff); // the name tag would stick out of the back and give the card away
+    }
+
+    bool nameTagOff;
+
+    /// <summary>
+    /// Off = no name tag on the card (blank cards in the workshop, until they get their art)
+    /// </summary>
+    public void ShowNameTag(bool show)
+    {
+        nameTagOff = !show;
+        nameTag.gameObject.SetActive(show && !HiddenFromLocalPlayer);
     }
 
     /// <summary>
@@ -844,13 +860,13 @@ public class Card : MonoBehaviour
         Player localPlayer = GameManager.instance.player;
         bool ownCard = localPlayer.cardsInHand.Contains(this) || localPlayer.cardsOnField.Contains(this);
         if (mouseOver && ownCard && GameManager.instance.handManager.HandHiding) return;
-        // picking a card for a sticker (Lock...): your cards that aren't options don't react
+        // picking a card for a sticker (Sneaky...): your cards that aren't options don't react
         if (mouseOver && ownCard && FightManager.instance != null && FightManager.instance.ChoosingCard && !IsPickOption) return;
 
         if (mouseOver) hoveredCard = this;
         else if (hoveredCard == this) hoveredCard = null;
 
-        // aiming at an opponent card (attack target, Lock...): it comes forward, drawn over the cards next to it
+        // aiming at an opponent card (attack target, Joker scramble): it comes forward, drawn over the cards next to it
         if (mouseOver && IsAimedAt(this))
         {
             aimedCard = this;
@@ -992,17 +1008,6 @@ public class Card : MonoBehaviour
         AudioManager.instance.PlaySFX("Paper1SFX", 0.75f);
         lastDragPosition = transform.position;
         GameManager.instance.handManager.activeCard = this;
-        ArrangeHints();
-    }
-
-    /// <summary>
-    /// Rat buddy: arranging, a clicked Guard or Cheerer gets explained (goes away on Ready)
-    /// </summary>
-    void ArrangeHints()
-    {
-        if (GameManager.instance.currentState != GameState.PLACING || player != GameManager.instance.player || player.endStateReady) return;
-        if (HasEffect<GuardNeighbourEffect>()) RatBuddy.instance.Hint("ArrangeProtectHint", this);
-        if (HasEffect<NeighbourPowerUpEffect>()) RatBuddy.instance.Hint("ArrangeBuffHint", this);
     }
 
     public void EndDrag()
@@ -1038,14 +1043,16 @@ public class Card : MonoBehaviour
     /// </summary>
     public void OnClick()
     {
-        // battle: attack target, workshop: card to put the new sticker on, arranging: hints about the card
-        ArrangeHints();
+        // battle: attack target, workshop: card to put the new sticker on
         if (FightManager.instance.TryPickTarget(this)) return;
         GameManager.instance.managerUI.workshop.TryPutSticker(this);
+
+        // opponent's cards have no other use for a left click, it zooms them like the right click
+        if (player != GameManager.instance.player) Zoom(true);
     }
 
     /// <summary>
-    /// Right click: a big copy of the card shows in the middle of the screen until the mouse leaves the card
+    /// Right click (opponent's cards: left click too): a big copy of the card shows in the middle of the screen until the mouse leaves the card
     /// </summary>
     public void Zoom(bool zoomIn)
     {

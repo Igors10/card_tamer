@@ -48,9 +48,17 @@ public class RatBuddy : MonoBehaviour
         public bool cleared;
         public Transform[] targets; // one per line, the last one goes on for the rest of the lines (none = no pointer)
         public Vector2 pointDirection; // set = the pointer always points this way and the bubble doesn't move (zero = picked for each line)
+        public bool onRight; // the bubble is on the right side of the screen and the pointer doesn't follow the target
+        public bool noPointer; // the bubble only moves off the target
         public string drawingIdea = "";
 
-        public Transform TargetOfLine(int line) => (targets == null || targets.Length == 0) ? null : targets[Mathf.Min(line, targets.Length - 1)];
+        public bool lastLineOnly; // the target is only pointed at in the last line
+
+        public Transform TargetOfLine(int line)
+        {
+            if (targets == null || targets.Length == 0 || (lastLineOnly && line < dialogue.line.Count - 1)) return null;
+            return targets[Mathf.Min(line, targets.Length - 1)];
+        }
         public string Say(string line) => line.Replace("{card}", cardName).Replace("{drawing idea}", drawingIdea);
     }
 
@@ -62,8 +70,10 @@ public class RatBuddy : MonoBehaviour
     Transform pointerTarget;
     Vector3 bubbleRestPos; // local
     Rect bubbleLocalArea; // around the bubble's graphics, in the parent's space, from the rest position
-    float bubbleRaise; // screen pixels, while the bubble would cover what it points at
+    Vector2 bubbleOffset; // screen pixels from the rest spot: up while it would cover what it points at, or over to the right side
     bool pointerLocked; // bubble spot and pointer direction are picked for this line
+    bool onRight; // the line set's own setting
+    bool leaving; // done talking, the bubble stays where it is until it's hidden
     Vector2 pointerDir;
     Vector2 pointerFixedDir; // the line set's own direction (zero = picked)
 
@@ -113,26 +123,51 @@ public class RatBuddy : MonoBehaviour
     public void HintAt(string key, params Transform[] targets) => Add(key, null, true, targets);
 
     /// <summary>
+    /// Hint that only points at the target in its last line, however many lines it has
+    /// </summary>
+    public void HintAtLast(string key, Transform target) => Add(key, null, true, new[] { target }, lastLineOnly: true);
+
+    /// <summary>
     /// Hint with the pointer always pointing this way (the bubble stays where it is, even over the target)
     /// </summary>
     public void HintFrom(string key, Vector2 pointDirection, params Transform[] targets) => Add(key, null, true, targets, false, pointDirection);
+
+    /// <summary>
+    /// Hint with the bubble on the right side of the screen. The pointer stays next to the bubble and points towards the target (a whole area, nothing exact)
+    /// </summary>
+    public void HintOnRight(string key, params Transform[] targets) => Add(key, null, true, targets, onRight: true);
 
     /// <summary>
     /// Shows the hint again even if it was shown before (the player went back a step)
     /// </summary>
     public void Rehint(string key, params Transform[] targets)
     {
-        shown.Remove(key);
+        Forget(key);
         HintAt(key, targets);
     }
 
     /// <summary>
+    /// The line set can play again
+    /// </summary>
+    public void Forget(string key) => shown.Remove(key);
+
+    /// <summary>
     /// Hint that shows once ever, not only in the first match (saved in PlayerPrefs)
     /// </summary>
-    public void HintOnceEver(string key, params Transform[] targets)
+    public void HintOnceEver(string key, params Transform[] targets) => AddOnceEver(key, true, targets);
+
+    /// <summary>
+    /// Comment that shows once ever, not only in the first match (a target can be null, no pointer in that line then)
+    /// </summary>
+    public void CommentOnceEver(string key, params Transform[] targets)
+    {
+        if (CommentsOn) AddOnceEver(key, false, targets);
+    }
+
+    void AddOnceEver(string key, bool isHint, Transform[] targets)
     {
         if (PlayerPrefs.GetInt(oncePrefPrefix + key, 0) == 1) return;
-        if (Add(key, null, true, targets, true))
+        if (Add(key, null, isHint, targets, true))
         {
             PlayerPrefs.SetInt(oncePrefPrefix + key, 1);
             PlayerPrefs.Save();
@@ -154,6 +189,35 @@ public class RatBuddy : MonoBehaviour
     {
         if (CommentsOn) Add(key, null, false, targets);
     }
+
+    /// <summary>
+    /// Comment with the pointer always pointing this way (the bubble stays in its corner, even over the target)
+    /// </summary>
+    public void CommentFrom(string key, Vector2 pointDirection, params Transform[] targets)
+    {
+        if (CommentsOn) Add(key, null, false, targets, false, pointDirection);
+    }
+
+    /// <summary>
+    /// Comment without a pointer, the bubble only moves up so it doesn't cover the target
+    /// </summary>
+    public void CommentOff(string key, params Transform[] targets)
+    {
+        if (CommentsOn) Add(key, null, false, targets, noPointer: true);
+    }
+
+    /// <summary>
+    /// CommentAt for the tutorials after the first round of the tutorial match (FirstTimePlaying is already off by then)
+    /// </summary>
+    public void LateCommentAt(string key, params Transform[] targets)
+    {
+        if (CommentsOn && !RatSmart.instance.dialoguesOff) Add(key, null, false, targets, true);
+    }
+
+    /// <summary>
+    /// Plays these lines like a comment, in any match and as often as it's called
+    /// </summary>
+    public void Say(RSDialogueObj dialogue) => queue.Enqueue(new Entry { key = dialogue.name, dialogue = dialogue, cardName = "" });
 
     /// <summary>
     /// The player did what the hint asked, it goes away (or never shows if it's still waiting its turn).
@@ -197,7 +261,7 @@ public class RatBuddy : MonoBehaviour
     /// <summary>
     /// False = it won't play (already shown, the rat is off or the lines are missing)
     /// </summary>
-    bool Add(string key, Card card, bool isHint, Transform[] targets = null, bool outsideFirstMatch = false, Vector2 pointDirection = default)
+    bool Add(string key, Card card, bool isHint, Transform[] targets = null, bool outsideFirstMatch = false, Vector2 pointDirection = default, bool onRight = false, bool noPointer = false, bool lastLineOnly = false)
     {
         // debug start in placing/shop turns the rat off too
         if (shown.Contains(key)) return false;
@@ -208,7 +272,7 @@ public class RatBuddy : MonoBehaviour
 
         shown.Add(key);
         queue.Enqueue(new Entry { key = key, dialogue = dialogue, cardName = (card != null) ? card.cardName : "", isHint = isHint, targets = targets,
-            pointDirection = pointDirection, drawingIdea = drawingIdeas.RandomIdea() });
+            pointDirection = pointDirection, onRight = onRight, noPointer = noPointer, lastLineOnly = lastLineOnly, drawingIdea = drawingIdeas.RandomIdea() });
         return true;
     }
 
@@ -233,7 +297,7 @@ public class RatBuddy : MonoBehaviour
                     string line = entry.Say(lines[i]);
                     onHintLastLine = entry.isHint && i == lines.Count - 1;
                     ShowLine(line);
-                    SetPointerTarget(entry.TargetOfLine(i), entry.pointDirection);
+                    SetPointerTarget(entry.TargetOfLine(i), entry.pointDirection, entry.onRight);
 
                     float t = 0;
                     float time = lineTime + line.Length * lineTimePerChar;
@@ -255,14 +319,16 @@ public class RatBuddy : MonoBehaviour
                 Entry hint = activeHints[activeHints.Count - 1];
                 List<string> lines = hint.dialogue.line;
                 ShowLine(hint.Say(lines[lines.Count - 1]));
-                SetPointerTarget(hint.TargetOfLine(lines.Count - 1), hint.pointDirection);
+                SetPointerTarget(hint.TargetOfLine(lines.Count - 1), hint.pointDirection, hint.onRight);
                 yield return null;
             }
             else
             {
-                SetPointerTarget(null, Vector2.zero);
-                if (currentLine != null) yield return HideBubble();
-                else yield return null;
+                // a moment for lines that come right after these, so the bubble doesn't blink
+                leaving = true;
+                for (int i = 0; i < hideDelayFrames && queue.Count == 0; i++) yield return null;
+                leaving = false;
+                if (queue.Count == 0) HideBubble();
             }
         }
     }
@@ -274,11 +340,12 @@ public class RatBuddy : MonoBehaviour
     /// <summary>
     /// The next line or target: bubble spot and pointer direction get picked again
     /// </summary>
-    void SetPointerTarget(Transform target, Vector2 fixedDirection)
+    void SetPointerTarget(Transform target, Vector2 fixedDirection, bool bubbleOnRight)
     {
-        if (target == pointerTarget && fixedDirection == pointerFixedDir) return;
+        if (target == pointerTarget && fixedDirection == pointerFixedDir && bubbleOnRight == onRight) return;
         pointerTarget = target;
         pointerFixedDir = fixedDirection;
+        onRight = bubbleOnRight;
         pointerLocked = false;
     }
 
@@ -291,11 +358,12 @@ public class RatBuddy : MonoBehaviour
     {
         Rect area = default;
         bool show = bubble.activeSelf && currentLine != null && pointerTarget != null && pointerTarget.gameObject.activeInHierarchy && TargetArea(pointerTarget, out area);
-        if (pointer.gameObject.activeSelf != show) pointer.gameObject.SetActive(show);
+        bool showPointer = show && (playingEntry == null || !playingEntry.noPointer) && !(leaving && !pointer.gameObject.activeSelf);
+        if (pointer.gameObject.activeSelf != showPointer) pointer.gameObject.SetActive(showPointer);
         if (!show)
         {
             pointerLocked = false;
-            SetBubbleRaise(0);
+            if (!leaving) SetBubbleOffset(Vector2.zero);
             return;
         }
 
@@ -305,8 +373,8 @@ public class RatBuddy : MonoBehaviour
         {
             pointerLocked = true;
             bool fixedSide = pointerFixedDir != Vector2.zero;
-            SetBubbleRaise(fixedSide ? 0 : RaiseToUncover(area));
-            pointerDir = fixedSide ? pointerFixedDir.normalized : PickDirection(area, gap, setSide);
+            SetBubbleOffset(onRight ? RightSideOffset() : fixedSide ? Vector2.zero : Vector2.up * RaiseToUncover(area));
+            pointerDir = onRight ? DirectionFromBubble(area) : fixedSide ? pointerFixedDir.normalized : PickDirection(area, gap, setSide);
         }
 
         Vector2 dir = pointerDir;
@@ -319,7 +387,14 @@ public class RatBuddy : MonoBehaviour
         float eased = (t < 0.5f) ? 4f * t * t * t : 1f - Mathf.Pow(-2f * t + 2f, 3f) / 2f;
         float bob = eased * pointerBob;
 
-        pointer.position = center - dir * (toEdge + (gap + bob) * scale);
+        if (onRight)
+        {
+            // starts next to the bubble and only shows the way, its tip isn't on anything
+            Rect bubbleArea = BubbleArea(bubbleOffset);
+            float length = pointer.rect.width * pointer.pivot.x * pointer.localScale.x;
+            pointer.position = bubbleArea.center + dir * (DistanceToEdge(dir, bubbleArea) + (length + pointerBob - bob) * scale);
+        }
+        else pointer.position = center - dir * (toEdge + (gap + bob) * scale);
         pointer.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
     }
 
@@ -366,7 +441,7 @@ public class RatBuddy : MonoBehaviour
         if (setSide != null) dir = setSide.pointDirection;
         else
         {
-            Rect bubbleArea = BubbleArea(bubbleRaise);
+            Rect bubbleArea = BubbleArea(bubbleOffset);
             dir = target.center - bubbleArea.center;
             if (!PointerFits(dir, target, gap, bubbleArea))
             {
@@ -383,24 +458,43 @@ public class RatBuddy : MonoBehaviour
     /// </summary>
     float RaiseToUncover(Rect target)
     {
-        Rect restArea = BubbleArea(0);
+        Rect restArea = BubbleArea(Vector2.zero);
         if (!restArea.Overlaps(target)) return 0;
         return Mathf.Clamp(target.yMax - restArea.yMin + bubbleClearance * pointer.parent.lossyScale.y, 0, Screen.height - restArea.yMax);
     }
 
-    void SetBubbleRaise(float raise)
+    /// <summary>
+    /// From the bubble to the middle of the target's part that's on the screen
+    /// </summary>
+    Vector2 DirectionFromBubble(Rect target)
     {
-        bubbleRaise = raise;
-        bubble.transform.position = bubble.transform.parent.TransformPoint(bubbleRestPos) + Vector3.up * bubbleRaise;
+        Vector2 min = Vector2.Max(target.min, Vector2.zero);
+        Vector2 max = Vector2.Min(target.max, new Vector2(Screen.width, Screen.height));
+        return ((min + max) / 2f - BubbleArea(bubbleOffset).center).normalized;
     }
 
     /// <summary>
-    /// Screen area of the bubble at this raise. Measured once at rest, so the rat's squash and shake don't change it
+    /// As far from the right edge of the screen as it normally is from the left one, in the middle of the height
     /// </summary>
-    Rect BubbleArea(float raise)
+    Vector2 RightSideOffset()
+    {
+        Vector2 center = BubbleArea(Vector2.zero).center;
+        return new Vector2(Screen.width - center.x * 2f, Screen.height / 2f - center.y);
+    }
+
+    void SetBubbleOffset(Vector2 screenOffset)
+    {
+        bubbleOffset = screenOffset;
+        bubble.transform.position = bubble.transform.parent.TransformPoint(bubbleRestPos) + (Vector3)bubbleOffset;
+    }
+
+    /// <summary>
+    /// Screen area of the bubble at this offset. Measured once at rest, so the rat's squash and shake don't change it
+    /// </summary>
+    Rect BubbleArea(Vector2 screenOffset)
     {
         Transform parent = bubble.transform.parent;
-        Vector2 offset = parent.TransformPoint(bubbleRestPos) + Vector3.up * raise;
+        Vector2 offset = (Vector2)parent.TransformPoint(bubbleRestPos) + screenOffset;
         Vector2 min = (Vector2)parent.TransformVector(bubbleLocalArea.min) + offset;
         Vector2 max = (Vector2)parent.TransformVector(bubbleLocalArea.max) + offset;
         return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
@@ -435,7 +529,7 @@ public class RatBuddy : MonoBehaviour
     {
         if (line == currentLine) return;
         currentLine = line;
-        pointerLocked = false; // new line, the pointer and bubble get placed again
+        if (!onRight) pointerLocked = false; // new line, the pointer and bubble get placed again (on the right they stay for all the lines)
 
         bubble.SetActive(true);
         ratText.GetComponent<AutoFade>().fadeInTime = fadeTime;
@@ -447,11 +541,12 @@ public class RatBuddy : MonoBehaviour
         AudioManager.instance.PlaySFX("Rat" + UnityEngine.Random.Range(1, 4) + "SFX", ratSFXvolume, UnityEngine.Random.Range(rsPitch.x, rsPitch.y));
     }
 
-    IEnumerator HideBubble()
+    // the text goes together with the bubble, an empty one is never on screen
+    const int hideDelayFrames = 3;
+    void HideBubble()
     {
         currentLine = null;
-        ratText.GetComponent<AutoFade>().FadeOut(fadeTime);
-        yield return new WaitForSecondsRealtime(fadeTime);
-        if (currentLine == null) bubble.SetActive(false);
+        bubble.SetActive(false);
+        SetPointerTarget(null, Vector2.zero, false);
     }
 }

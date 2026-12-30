@@ -12,6 +12,7 @@ public class SettingsMenu : MonoBehaviour
     [SerializeField] Checkbox muteMusicCheckbox;
     [SerializeField] TMP_Dropdown resolutionDropdown;
     [SerializeField] Checkbox fullscreenCheckbox;
+    [SerializeField] Checkbox tutorialCheckbox; // the rat's tutorials for one more match, turns itself off after it
     [SerializeField] bool quitGameOnExit; // main menu closes the game instead of going back to main menu
 
     [Header("resolution")]
@@ -35,6 +36,17 @@ public class SettingsMenu : MonoBehaviour
         muteMusicCheckbox.IsOn = AudioManager.instance.MusicMuted;
         muteSoundCheckbox.onValueChanged.AddListener(MuteSound);
         muteMusicCheckbox.onValueChanged.AddListener(MuteMusic);
+        tutorialCheckbox.IsOn = GameData.TutorialOn;
+        tutorialCheckbox.onValueChanged.AddListener(SetTutorial);
+    }
+
+    /// <summary>
+    /// On: the next match is a tutorial match again. Off: the rat also stops in the match that's going on
+    /// </summary>
+    void SetTutorial(bool on)
+    {
+        GameData.TutorialOn = on;
+        if (!on && RatSmart.instance != null) RatSmart.instance.dialoguesOff = true;
     }
 
     void SetupResolutionDropdown()
@@ -149,6 +161,7 @@ public class SettingsMenu : MonoBehaviour
         AudioManager.instance.PlaySFX("PaperSFX");
 
         settingsWindow.SetActive(true);
+        tutorialCheckbox.IsOn = GameData.TutorialOn; // turns off by itself during the tutorial match
         exitConfirmWindow.SetActive(false);
     }
 

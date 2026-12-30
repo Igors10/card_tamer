@@ -36,7 +36,9 @@ public class Workshop : MonoBehaviour
     [SerializeField] Ability stickerReminder; // chosen sticker shown below the drawing canvas
     [SerializeField] string nextButtonText = "Next";
     [SerializeField] string createButtonText = "Create card";
-    [SerializeField] string doneDrawingText = "Done";
+    [SerializeField] string doneDrawingText = "Ready"; // starting and shop cards
+    [SerializeField] string exitDrawingText = "Exit drawing"; // the same button while the canvas is empty
+    [SerializeField] CardNamePopup namePopup; // starting and shop cards: big name tag over the canvas
     bool namingStep;
 
     /// <summary>
@@ -48,6 +50,8 @@ public class Workshop : MonoBehaviour
     /// Hand is hidden in the whole workshop (the shop shows the cards in its slots), it's only there during the round
     /// </summary>
     public bool HandHidden => MakingCard || draft.HidesHand || GameManager.instance.currentState == GameState.BUYING;
+
+    public bool MakingStartingCards => startingSequence;
 
     /// <summary>
     /// The card making screen is used: starting cards, or a card bought in the shop
@@ -135,9 +139,14 @@ public class Workshop : MonoBehaviour
     {
         for (int i = 0; i < bgItems.Length; i++) bgItems[i].transform.localPosition = shown ? bgItemWorkshopPositions[i] : bgItemStartingPositions[i];
         background.transform.localPosition = shown ? Vector3.zero : BgHiddenPos;
-        workshopHintObj.SetActive(shown);
+        workshopHintObj.SetActive(false); // the shop has the "workshop" title instead
         workshopHintObj.transform.localPosition = hintRestPos;
         title.transform.localScale = titleRestScale;
+        if (!shown)
+        {
+            draft.Close();
+            cardCreationUI.SetActive(false);
+        }
         gameObject.SetActive(shown);
     }
 
@@ -257,19 +266,19 @@ public class Workshop : MonoBehaviour
         abilitySelectUI.SetActive(false);
         canvasUI.SetActive(false);
         startingMinionCounter.gameObject.SetActive(false);
-        draft.StartStartingCards(this); // first match: the rat's welcome and card making tutorial start there
+        draft.StartStartingCards(this); // first match: the rat's card making tutorial starts there
     }
 
     /// <summary>
     /// Ready pressed: the drawn starting cards go to the hand (does nothing outside the starting sequence).
-    /// True = the press only moved on to the stickers, it isn't a Ready
+    /// True = the press only moved on to the stickers or finished a shop card, it isn't a Ready
     /// </summary>
     public bool DraftReadyPressed()
     {
-        // card bought in the shop: the first press brings up the stickers, the second one puts the card in the hand and goes back to the shop
+        // card bought in the shop: it goes to the hand and the shop comes back
         if (draft.MakingShopCard)
         {
-            if (!draft.HasCardsToGive || draft.TryStartStickerStep()) return true;
+            if (!draft.HasCardsToGive) return true;
 
             draft.GiveCards();
             cardCreationUI.SetActive(false);
@@ -282,8 +291,22 @@ public class Workshop : MonoBehaviour
 
         draft.GiveCards();
         startingSequence = false;
-        cardCreationUI.SetActive(false);
+        // online the cards stay while waiting for the other player (SetShownInstantly closes them)
+        if (GameManager.instance.playerConfig.offlineMatch) cardCreationUI.SetActive(false);
         return false;
+    }
+
+    /// <summary>
+    /// The timer ran out while making cards: an open drawing is kept, everything missing is filled in at random (then Ready can be pressed)
+    /// </summary>
+    public void FinishCards()
+    {
+        if (MakingCard)
+        {
+            if (drawingCanvas.IsCanvasEmpty()) ExitDrawing();
+            else FinishDraftDrawing(namePopup.IsOpen ? namePopup.TypedName : SuggestedName());
+        }
+        draft.FillMissing();
     }
 
     /// <summary>
@@ -318,11 +341,20 @@ public class Workshop : MonoBehaviour
     public void WorkshopColorSelect()
     {
         colorSelectUI.SetActive(true);
-        workshopHintText.text = "Pick a color you like!";
+        workshopHintObj.SetActive(false); // comes in with the pencils
     }
 
     /// <summary>
-    /// Shop slot bought: the card making screen with one empty card, then 3 stickers to pick from
+    /// The pencils start flying in: the hint fades in with them (its AutoFade)
+    /// </summary>
+    public void ShowColorHint()
+    {
+        workshopHintText.text = "Pick a color you like!";
+        workshopHintObj.SetActive(true);
+    }
+
+    /// <summary>
+    /// Shop slot bought: the card making screen with one empty card and 3 stickers to pick from
     /// (basic: the color's guaranteed sticker + 2 random ones, special: 3 random special stickers)
     /// </summary>
     public void StartShopCard(bool special)
@@ -335,6 +367,7 @@ public class Workshop : MonoBehaviour
         canvasUI.SetActive(false);
         startingMinionCounter.gameObject.SetActive(false);
         draft.StartShopCard(this, special);
+        workshopHintObj.SetActive(true);
     }
 
     public void AbilityOptions(bool drawSpecial = false)
@@ -396,6 +429,7 @@ public class Workshop : MonoBehaviour
         AudioManager.instance.PlaySFX("ShopStarSFX");
         ChoosingStickerCard = true;
         workshopHintText.text = "Click a card to put the sticker on";
+        workshopHintObj.SetActive(true);
         stickerChoiceUI.SetActive(true);
         ShowSticker(stickerChoiceSticker, boughtSticker);
         foreach (Card card in player.cardsInHand) card.CardGlow(card.cardData.CanAddSticker);
@@ -433,7 +467,7 @@ public class Workshop : MonoBehaviour
         GameManager.instance.readyButton.gameObject.SetActive(true);
         GameManager.instance.readyButton.buttonText.text = "Ready";
         GameManager.instance.gameStateUI[(int)GameState.BUYING].SetActive(true);
-        workshopHintText.text = "Create new cards!";
+        workshopHintObj.SetActive(false);
     }
 
     void EnableAbilityOptions(bool isEnable)
@@ -445,6 +479,7 @@ public class Workshop : MonoBehaviour
     void EnableDrawingCanvas()
     {
         // enalbing the drawing canvas gameObject
+        drawingCanvas.canvasChanged = RefreshDoneButton;
         canvasUI.SetActive(true);
 
         ShowCreationStep(false);
@@ -470,10 +505,20 @@ public class Workshop : MonoBehaviour
         namingStep = naming;
         foreach (GameObject obj in drawStepObjects) obj.SetActive(!naming);
         foreach (GameObject obj in nameStepObjects) obj.SetActive(naming);
-        createButton.GetComponent<ReadyButton>().buttonText.text = naming ? createButtonText : (DraftScreen ? doneDrawingText : nextButtonText);
+        RefreshDoneButton();
         workshopHintText.text = naming ? "Name the card" : "Draw the card";
 
         if (naming) drawingCard.AssignCardData(generator.ConstructNewCard("", GetCanvasSprites(), chosenAbility, chosenSecondColor), player);
+    }
+
+    /// <summary>
+    /// Starting and shop cards: the button leaves the canvas while nothing is drawn on it
+    /// </summary>
+    void RefreshDoneButton()
+    {
+        string text = namingStep ? createButtonText : nextButtonText;
+        if (DraftScreen) text = drawingCanvas.IsCanvasEmpty() ? exitDrawingText : doneDrawingText;
+        createButton.GetComponent<ReadyButton>().buttonText.text = text;
     }
 
     /// <summary>
@@ -531,15 +576,22 @@ public class Workshop : MonoBehaviour
         if (createdCardPresenter.gameObject.activeSelf && Input.GetKeyDown(KeyCode.Mouse0)) createdCardPresenter.gameObject.SetActive(false);
 
         // ctrl + z undo (not while naming, the canvas is hidden then)
-        if (!namingStep && Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.Z)) drawingCanvas.UndoStroke();
+        if (!namingStep && !namePopup.IsOpen && Input.GetKey(KeyCode.LeftControl) && Input.GetKeyDown(KeyCode.Z)) drawingCanvas.UndoStroke();
     }
 
     public void CreateNewCard()
     {
         AudioManager.instance.PlaySFX("ButtonSFX");
 
-        // starting cards and shop cards: only the drawing is made here, the name is typed on the draft screen
-        if (DraftScreen) { FinishDraftDrawing(); return; }
+        // starting cards and shop cards: the drawing gets its name in the popup, then both go on the draft screen card
+        if (DraftScreen)
+        {
+            if (drawingCanvas.IsCanvasEmpty()) { ExitDrawing(); return; }
+
+            namePopup.Open(SuggestedName(), FinishDraftDrawing);
+            draft.RatNaming();
+            return;
+        }
 
         // drawing done: naming next (an empty canvas skips naming, it becomes a random premade card)
         if (!namingStep && !drawingCanvas.IsCanvasEmpty())
@@ -603,35 +655,36 @@ public class Workshop : MonoBehaviour
     }
 
     /// <summary>
-    /// Drawing-only canvas (starting and shop cards) is done: the art goes to the draft screen card.
-    /// Empty canvas = a random premade card (its name is used if the card isn't named yet)
+    /// The card's name so far, or the gallery drawing's one if it has none yet
     /// </summary>
-    void FinishDraftDrawing()
+    string SuggestedName()
+    {
+        if (draft.DrawingCardName != "") return draft.DrawingCardName;
+        return (loadedGalleryPreset != null) ? loadedGalleryPreset.unitName : "";
+    }
+
+    /// <summary>
+    /// Starting and shop cards: the drawing is done and named, both go to the draft screen card
+    /// </summary>
+    void FinishDraftDrawing(string cardName)
     {
         Texture2D[] layers = drawingCanvas.GetTextures();
-        UnitPreset preset = null;
-        Sprite[] sprites;
-        Color artColor = chosenSecondColor;
-        string suggestedName = "";
+        Sprite[] sprites = GetCanvasSprites();
 
-        if (drawingCanvas.IsCanvasEmpty())
-        {
-            // (quick start and shop cards are drawn before they have a sticker)
-            bool special = (chosenAbility != null && chosenAbility.ability.isSpecial) || draft.MakingSpecialCard;
-            preset = special ?GameManager.instance.cardDatabase.GetRandomSpecialPreset() : GameManager.instance.cardDatabase.GetRandomBasicPreset();
-            sprites = preset.sprite;
-            artColor = Colors.instance.GetDarkenColor(player.playerColor); // presets are made with the darker second color in mind
-            suggestedName = preset.unitName;
-        }
-        else
-        {
-            sprites = GetCanvasSprites();
-            if (loadedGalleryPreset != null) suggestedName = loadedGalleryPreset.unitName;
-        }
-
+        namePopup.Close();
         canvasUI.SetActive(false);
         // new drawings are saved to the gallery on Ready (only the final version), edited gallery drawings aren't
-        draft.ArtDrawn(sprites, artColor, preset, layers, suggestedName, (preset == null) ? loadedGalleryPreset : null);
+        draft.ArtDrawn(sprites, chosenSecondColor, layers, cardName, loadedGalleryPreset);
+    }
+
+    /// <summary>
+    /// Empty canvas: back to the cards, the card stays like it was before
+    /// </summary>
+    void ExitDrawing()
+    {
+        namePopup.Close();
+        canvasUI.SetActive(false);
+        draft.DrawingExited();
     }
 
     /// <summary>

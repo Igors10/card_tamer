@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: StickerDragHint
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
-  - Now drag and drop it to a card
+  - Drag and drop it to any card

@@ -33,21 +33,36 @@ public class MenuDoodle : MonoBehaviour, IPointerClickHandler
     public UnitPreset doodleData;
 
 
-    void Start()
+    // before Start, the pop in changes the scale right after the doodle is turned on
+    void Awake()
     {
         rect = GetComponent<RectTransform>();
         restScale = rect.localScale;
         restRotation = rect.localRotation;
-        AssignDoodleData();
     }
 
-    void AssignDoodleData()
+    void Start()
     {
-        // Picking random doodle if not assigned
-        if (doodleData == null) doodleData = TitleScreen.instance.cardDatabase.GetRandomBasicPreset();
+        if (doodleData == null) ShowNewDoodle();
+        else RefreshSprite();
+    }
 
-        // Sprite
-        sprite.RefreshSprite(doodleData.sprite, TitleScreen.instance.playerConfigObj.playerColor, TitleScreen.instance.playerConfigObj.playerColor);
+    /// <summary>
+    /// Changes to a random doodle that is different from the current one
+    /// </summary>
+    public void ShowNewDoodle()
+    {
+        UnitPreset newDoodle = TitleScreen.instance.GetRandomDoodle();
+        for (int i = 0; i < 10 && newDoodle == doodleData; i++) newDoodle = TitleScreen.instance.GetRandomDoodle();
+        doodleData = newDoodle;
+        RefreshSprite();
+    }
+
+    void RefreshSprite()
+    {
+        // the player's drawings have a lighter marker color, same as in the gallery
+        Color color = TitleScreen.instance.playerConfigObj.playerColor;
+        sprite.RefreshSprite(doodleData.sprite, color, TitleScreen.instance.DoodlesFromGallery ? Colors.Lighten(color) : color);
     }
 
     void PlayDoodleSound()
@@ -137,8 +152,7 @@ public class MenuDoodle : MonoBehaviour, IPointerClickHandler
         rect.localScale = restScale;
         rect.localRotation = restRotation;
         rect.localPosition = TitleScreen.instance.GetFreeDoodlePosition(rect, restScale);
-        doodleData = PickNewDoodle();
-        AssignDoodleData();
+        ShowNewDoodle();
 
         // popping in
         Animations.instance.PopAnim(gameObject, popTime, popIntensity);
@@ -167,16 +181,6 @@ public class MenuDoodle : MonoBehaviour, IPointerClickHandler
 
         // not checking the top, the doodle is still coming back down from there
         return doodleRect.yMax < 0f || doodleRect.xMax < 0f || doodleRect.xMin > Screen.width;
-    }
-
-    /// <summary>
-    /// Picks a random doodle that is different from the current one
-    /// </summary>
-    UnitPreset PickNewDoodle()
-    {
-        UnitPreset newDoodle = TitleScreen.instance.cardDatabase.GetRandomBasicPreset();
-        for (int i = 0; i < 10 && newDoodle == doodleData; i++) newDoodle = TitleScreen.instance.cardDatabase.GetRandomBasicPreset();
-        return newDoodle;
     }
 
     // =================

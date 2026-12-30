@@ -6,8 +6,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Color select at the match start (offline and online). Every pickable color comes with a guaranteed sticker,
-/// shown when its pencil is clicked. Online both players pick at the same time: picks are PickColor commands
-/// and whoever's pick the server got first keeps the color, the other player picks again
+/// shown when its pencil is clicked. Online both players pick at the same time (PickColor commands) and can have the same color
 /// </summary>
 public class WorkshopColorSelect : MonoBehaviour
 {
@@ -24,15 +23,15 @@ public class WorkshopColorSelect : MonoBehaviour
     [SerializeField] StickerIcon stickerIcon;
     [SerializeField] TextMeshProUGUI stickerDescription;
 
+    [Header("Rat tutorial")]
+    [SerializeField] int redPencilIndex = 1; // order of CardDatabase.allPlayerColors, the rat has something to say about red
+
     [Header("Refs")]
     public GameObject selectButton;
-    [SerializeField] string takenHint = "That color was just taken, pick another one!";
     [HideInInspector] public PencilButton selectedPencil;
 
     CardDatabase database => GameManager.instance.cardDatabase;
-    bool pencilsMade;
     bool waitingForPick; // online: our pick was sent, waiting for it to come back from the server
-    readonly Dictionary<Player, Color> lockedColors = new Dictionary<Player, Color>();
 
     private void Start()
     {
@@ -60,10 +59,14 @@ public class WorkshopColorSelect : MonoBehaviour
         flyIn.letterAppears = index => AudioManager.instance.PlaySFX("OnHoverSFX", 0.25f, 1f + index * 0.06f);
         flyIn.PlayIn(); // hides the pencils right away, so the row can be shown
         pencilObj.GetComponent<CanvasGroup>().alpha = 1f;
+        GameManager.instance.managerUI.workshop.ShowColorHint();
         while (flyIn.Playing) yield return null;
 
         ShowRow(true);
-        MarkRemoteColors(); // flying in made them fully visible
+
+        // first match: the rat says hi, then asks for a color (the timer could have picked one meanwhile)
+        yield return RatSmart.instance.PlayDialogue("WelcomeDial");
+        if (Picking && selectedPencil == null) RatBuddy.instance.HintOnRight("ColorSelectHint", pencilObj.transform);
     }
 
     void InitPencils()
@@ -84,16 +87,6 @@ public class WorkshopColorSelect : MonoBehaviour
             pencils[i].SetColor(database.allPlayerColors[i]);
             pencils[i].workshopColorSelect = this;
         }
-
-        pencilsMade = true;
-
-        // the other player's color can already be locked in (online, it came before this game got here)
-        MarkRemoteColors();
-    }
-
-    void MarkRemoteColors()
-    {
-        foreach (KeyValuePair<Player, Color> locked in lockedColors) if (locked.Key.isRemote) MarkTaken(locked.Value);
     }
 
     /// <summary>
@@ -119,6 +112,9 @@ public class WorkshopColorSelect : MonoBehaviour
 
         // enabling select button
         selectButton.SetActive(true);
+
+        RatBuddy.instance.ClearHint("ColorSelectHint");
+        if (pencils.IndexOf(chosenPencil) == redPencilIndex) RatBuddy.instance.CommentOff("RedColorComment", chosenPencil.transform); // the bubble moves off the pencils
     }
 
     /// <summary>
@@ -163,6 +159,21 @@ public class WorkshopColorSelect : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// The pencils are there and the local player has no color yet
+    /// </summary>
+    public bool Picking => gameObject.activeInHierarchy && pencilObj.GetComponent<CanvasGroup>().blocksRaycasts;
+    public bool WaitingForPick => waitingForPick;
+
+    /// <summary>
+    /// The timer ran out: takes the pencil the player has clicked, or a random one
+    /// </summary>
+    public void PickForPlayer()
+    {
+        if (selectedPencil == null) ChoosePencil(pencils[Random.Range(0, pencils.Count)]);
+        LockPencilChoice();
+    }
+
     public void LockPencilChoice()
     {
         if (waitingForPick || selectedPencil == null) return;
@@ -190,61 +201,28 @@ public class WorkshopColorSelect : MonoBehaviour
     }
 
     /// <summary>
-    /// Online: a PickColor command came back, applied in the server's order on both games.
-    /// A color the other player already locked in is turned down, that player picks again
+    /// Online: a PickColor command came back, applied on both games. Both players can have the same color
     /// </summary>
     public void ApplyPick(Player p, Color color)
     {
-        bool taken = false;
-        foreach (KeyValuePair<Player, Color> locked in lockedColors) if (locked.Key != p && locked.Value == color) taken = true;
+        LockColor(p, color);
+        if (p.isRemote) return;
 
         // our own pick
-        if (!p.isRemote)
-        {
-            waitingForPick = false;
-            if (taken)
-            {
-                GameManager.instance.managerUI.workshop.ChangeHint(takenHint);
-                return;
-            }
-
-            LockColor(p, color);
-            GameManager.instance.managerUI.workshop.LaunchStartingSequence();
-            return;
-        }
-
-        // the other player's pick, their game turns it down too if we had it first
-        if (taken) return;
-        LockColor(p, color);
-        if (pencilsMade) MarkTaken(color); // otherwise InitPencils marks it
+        waitingForPick = false;
+        GameManager.instance.managerUI.workshop.LaunchStartingSequence();
     }
 
     void LockColor(Player p, Color color)
     {
-        lockedColors[p] = color;
+        // back to the exact color, online it can arrive a bit darker
+        int colorIndex = database.GetPlayerColorIndex(color);
+        if (colorIndex >= 0) color = database.allPlayerColors[colorIndex];
+
         p.SetColor(color);
         if (p.isRemote) return;
 
         p.config.playerColor = color;
-        int colorIndex = database.allPlayerColors.IndexOf(color);
         if (colorIndex >= 0) GameData.SaveColorIndex(colorIndex); // the gallery starts with it
-    }
-
-    /// <summary>
-    /// Online: the other player's color can't be picked anymore (deselected if we were looking at it)
-    /// </summary>
-    void MarkTaken(Color color)
-    {
-        PencilButton pencil = pencils.Find(p => p.pencilColorImage.color == color);
-        if (pencil == null) return;
-
-        if (pencil == selectedPencil)
-        {
-            pencil.SelectPencil(false);
-            selectedPencil = null;
-            selectButton.SetActive(false);
-            guaranteedStickerObj.SetActive(false);
-        }
-        pencil.SetTaken(true);
     }
 }

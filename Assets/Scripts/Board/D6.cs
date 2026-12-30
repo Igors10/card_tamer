@@ -282,8 +282,17 @@ public class D6 : MonoBehaviour
         if (!Input.GetButtonDown("Fire1") || owner != GameManager.instance.player) return;
 
         // the oldest rolling die handles the click for all of the player's dice
+        if (rollingDice.Find(die => die.unit.card.player == owner) == this) StopLocalDice();
+    }
+
+    /// <summary>
+    /// The local player's rolling dice stop (a click, or the timer ran out), online the other game gets it too
+    /// </summary>
+    public static void StopLocalDice()
+    {
+        Player owner = GameManager.instance.player;
         int count = CountRolling(owner);
-        if (count == 0 || rollingDice.Find(die => die.unit.card.player == owner) != this) return;
+        if (count == 0) return;
 
         StopDice(owner, count);
         if (!GameManager.instance.playerConfig.offlineMatch) MatchNetwork.instance.SendStopDice(count);

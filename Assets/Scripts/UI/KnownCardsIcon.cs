@@ -19,6 +19,7 @@ public class KnownCardsIcon : MonoBehaviour, IPointerEnterHandler, IPointerExitH
     [SerializeField, Range(0, 1)] float cardSpreadBlend = 0.8f; // 1 = pure opponent color, lower = whiter
     [SerializeField, Range(0, 1)] float circleBlend = 0.85f; // 1 = pure opponent color, lower = blacker
     readonly List<Card> shownCards = new List<Card>();
+    public Transform Icon => icon.transform; // rat pointer target
     int shownCount = -1;
     Color shownColor;
 

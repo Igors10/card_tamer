@@ -128,14 +128,6 @@ public class BattleManager : MonoBehaviour // info@entrypoint.lv
 
         lostCurrentRound = GameManager.instance.player.damageTakenThisRound > GameManager.instance.opponent.damageTakenThisRound;
 
-        // CHAT WITH THE RAT (losing the round is talked about in the workshop, ShopManager)
-        // Rat explaining the discard
-        if (RatSmart.instance.discardingExplained == false && GameManager.instance.player.cardsInDiscard.Count >= 1)
-        {
-            yield return RatSmart.instance.PlayDialogue("DiscardDescDial");
-            RatSmart.instance.discardingExplained = true;
-        }
-
         // both discards are rolled now in seat order (host first, offline the player is seat 0), so online both games destroy the same cards
         DiscardManager discardManager = GameManager.instance.discardManager;
         int playerPick, opponentPick;

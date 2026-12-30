@@ -1,0 +1,183 @@
+CARDBOARDED - CREDITS
+=====================
+Third-party files that end up in the build (checked 2026-12-30: the scenes in
+Build Settings + the Resources folder). Files that are only in the project and
+not in the build are not listed.
+
+  Part 1  source known, goes to the public credits
+  Part 2  source unknown, TO DO: fill in or replace before the release
+  Part 3  probably made by you, confirm
+  Part 4  AI use
+
+[ ] = still to fill in or check
+
+
+================================================================================
+1. SOURCE KNOWN
+================================================================================
+
+MUSIC AND SOUNDS (Unity Asset Store)
+------------------------------------
+License: the pack's own Asset Store page says which one it is, usually the
+Standard Unity Asset Store EULA. [ ] checked for all packs
+The page opens with assetstore.unity.com/packages/slug/ + the number.
+
+8Bit Music - 062022 (225623)            by: [ ]
+  AltMainTrack, BattleTrack, DiscardTrack, MenuTrack, WorkshopTrack
+  (all the music that plays in the game)
+
+Old Cartoon Music Pack Free (277325)    by: Tom Feldmann
+  CoolCatCaper (in UnusedSounds, but something in the build still uses it)
+
+RPG Essentials Sound Effects - FREE! (227708)    by: Leohpaz
+  BlockSFX, CardPlaySFX, EffectSFX, GainPowerSFX, HealSFX, HitSFX, NegativeSFX,
+  StartGameSFX, UnitMoveSFX, UseAbilitySFX, UnitDeathSFX
+
+Free UI Soundpack (239372)              by: [ ]
+  ButtonSFX, BuySFX, ColorPickSFX, MoreDamageSFX, NewTurnSFX, NextCardSFX,
+  OnHoverSFX, RerollSFX, ResourceGainSFX, ShopStarSFX,
+  ReadyButtonSFX (the one in UnusedSounds)
+
+Animals! (95444)                        by: [ ]
+  DoodleSFX (duck), Rat1SFX, Rat2SFX, Rat3SFX (cat grunts), and the cat,
+  chicken, cow, duck, eagle, horse, monkey, owl and snake sounds of the cards
+
+EFFECTS (Unity Asset Store)
+---------------------------
+Cartoon FX Remaster Free (109565)       by: Jean Moreno (JMO Assets)
+2D Sprite Outline (109669)              by: [ ]
+
+FONTS (license as written inside the font file)
+-----------------------------------------------
+CrayonLibre        GGBotNet             CC0 1.0 (public domain)
+Playpen Sans       TypeTogether         SIL Open Font License 1.1
+XL-TightBoo        SrXlr11              SIL Open Font License 1.1
+Liberation Sans    comes with TextMesh Pro, SIL Open Font License 1.1
+Marimpa            Khurasan             khurasanstudio.com/license
+                   [ ] read the license (font sites list it as free for
+                   commercial use)
+Lost Tumbler       Khurasan             khurasanstudio.com/license
+                   [ ] read the license (font sites disagree: one says free for
+                   commercial use, another says personal use only)
+Sofija             Vladimir Nikolic     no license in the file, "All rights
+                   reserved"
+                   [ ] check the page it was downloaded from
+
+  The Open Font License asks for its text and the copyright line to come with
+  the font: [ ] put them in the build folder or the credits screen.
+
+NETWORKING
+----------
+FishNet: Networking Evolved     Benjamin Berwick (FirstGearGames)
+  License: Assets/FishNet/LICENSE.txt
+  Parts by others: Assets/FishNet/THIRD PARTY NOTICE.md
+    GameKit      BSD 2-Clause   (c) Benjamin Berwick
+    LiteNetLib   MIT            (c) 2020 Ruslan Pyrch, (c) 2021 Benjamin Berwick
+    [ ] check the file for more
+FishyUnityTransport             MIT, (c) 2023 Alven
+
+  MIT and BSD ask for their license text to come with the game: [ ] put them in
+  the build folder or the credits screen.
+
+Made with Unity.
+
+
+================================================================================
+2. SOURCE UNKNOWN - TO DO
+================================================================================
+For each one: where it's from (link), who made it, license.
+If you can't find it: replace it.
+
+IMAGES (the site is a guess from the file name)
+-----------------------------------------------
+Assets/Graphics/UI/icons/
+
+  four-crumpled-paper-balls...191095-84630    probably Freepik
+    from: [ ]                    by: [ ]             license: [ ]
+  abstract-white-texture-torn-paper-fragments_632498-25564    probably Freepik
+    from: [ ]                    by: [ ]             license: [ ]
+    Freepik's free license asks for "Designed by Freepik" in the credits and
+    on the store page.
+
+  pngimg.com - scissors_PNG25                 probably pngimg.com
+    from: [ ]                    by: [ ]             license: [ ]
+  notebook_PNG19198                           probably pngimg.com
+    from: [ ]                    by: [ ]             license: [ ]
+    Check if the site allows commercial use.
+
+  white-pencil-lying-on-a-smooth-surface...   unknown PNG site
+    from: [ ]                    by: [ ]             license: [ ]
+  12566940_3Z_2010.w022.n001.299A.p30.299     unknown
+    from: [ ]                    by: [ ]             license: [ ]
+  u_files_store_1_1199082                     unknown
+    from: [ ]                    by: [ ]             license: [ ]
+
+  Block, cardboard piece, colorless pencil, eraser, Heart, lock icon, marker,
+  paper piece, paper piece 2, paper piece 3, paper texture 2, paper_sticker,
+  slot background, sticky notes, sticky notes (desat), Swiftness,
+  tip of the pencil, titleText
+    from: [ ]                    by: [ ]             license: [ ]
+
+Assets/Graphics/boardSprites/
+  board background, cardboard texture, fogTexture, MarkerLayer, sea surface,
+  white board background, workshop background
+    from: [ ]                    by: [ ]             license: [ ]
+
+Assets/Graphics/TCG_TEMPLATES/
+  Card_Front_Symbols_Circle_Icon (from a card template pack?)
+    from: [ ]                    by: [ ]             license: [ ]
+
+Assets/Graphics/ransomTexts/LETTERS/
+  the ransom note letters (42 of them are in the build)
+    from: [ ]                    by: [ ]             license: [ ]
+
+Assets/VFX/Textures/
+  glow, line, ring, smoke_puffs, spark, star_plain
+    from: [ ]                    by: [ ]             license: [ ]
+
+SOUNDS (Assets/SFX, not from any of the store packs in the project)
+-------------------------------------------------------------------
+  BuffSFX, Buff2SFX, DebuffSFX, Debuff2SFX
+    from: [ ]                    by: [ ]             license: [ ]
+  CashSFX
+    from: [ ]                    by: [ ]             license: [ ]
+  ClearSFX, EraserSFX, UndoSFX
+    from: [ ]                    by: [ ]             license: [ ]
+  DiceRollSFX
+    from: [ ]                    by: [ ]             license: [ ]
+  FanfaresSFX
+    from: [ ]                    by: [ ]             license: [ ]
+  LockSFX
+    from: [ ]                    by: [ ]             license: [ ]
+  MarkerDrawingSFX, PencilDrawingSFX, PencilDrawing2SFX
+    from: [ ]                    by: [ ]             license: [ ]
+  Paper1SFX, Paper2SFX, Paper3SFX, Paper4SFX, PaperShortSFX
+    from: [ ]                    by: [ ]             license: [ ]
+  PaperSFX, PaperCrumblingSFX
+    from: [ ]                    by: [ ]             license: [ ]
+
+
+================================================================================
+3. PROBABLY YOUR OWN - CONFIRM
+================================================================================
+[ ] Assets/Graphics/UI/IconsDIY            icons, dice, rat sprites, UI pieces
+[ ] Assets/Graphics/Stickers               sticker icons
+[ ] Assets/Graphics/Main Menu Graphics     card characters, background objects
+[ ] Assets/Graphics/CardGraphics/UnitSprites    card drawings
+[ ] Assets/ScrObjects/Gallery              gallery drawings
+[ ] Assets/Graphics/Board Decor            paper bush, mushroom, tree, photos
+
+Drawn by someone else (friends, playtesters)? Ask them and credit them here:
+  [ ]
+
+
+================================================================================
+4. AI USE
+================================================================================
+The itch.io page has to say what AI was used for.
+
+Code       Claude (Anthropic) was used for writing code
+Images     [ ] any AI-generated or AI-upscaled ones?
+Sounds     [ ] any AI-generated ones?
+Music      [ ] is the store pack AI-made? (check its page)
+Texts      [ ]

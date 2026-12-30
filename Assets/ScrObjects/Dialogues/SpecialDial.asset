@@ -14,4 +14,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
   - Special cards have really fun abilities
-  - But you can only have max 1 special card
+  - But you can only have one special card at a time

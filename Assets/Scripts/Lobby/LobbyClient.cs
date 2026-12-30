@@ -18,6 +18,8 @@ public class LobbyClient : NetworkBehaviour
     public readonly SyncVar<bool> ready = new SyncVar<bool>();
     public readonly SyncVar<int> seat = new SyncVar<int>(-1); // 0 = host, 1 = guest
 
+    [HideInInspector] public bool nicknameSent; // server only: this player's saved nickname arrived (Quick Match starts after it)
+
     public override void OnStartNetwork()
     {
         base.OnStartNetwork();
@@ -127,6 +129,7 @@ public class LobbyClient : NetworkBehaviour
         value = (value ?? "").Trim();
         if (value.Length > maxNicknameLength) value = value.Substring(0, maxNicknameLength);
         nickname.Value = (value == "") ? DefaultNickname() : value;
+        nicknameSent = true;
     }
 
     [ServerRpc]

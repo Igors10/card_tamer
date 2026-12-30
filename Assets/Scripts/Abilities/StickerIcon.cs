@@ -35,6 +35,8 @@ public class StickerIcon : MonoBehaviour
         icon.rectTransform.anchoredPosition = baseIconPos * factor;
     }
 
+    public void ShowBackground(bool show) => background.enabled = show;
+
     public void Show(AbilityObj ability)
     {
         icon.sprite = ability.icon;

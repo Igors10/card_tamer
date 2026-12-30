@@ -13,6 +13,5 @@ MonoBehaviour:
   m_Name: AttackHint
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
-  - Now you will fight cards made by your opponent
   - ooooooo so exciting!
   - Drag and drop a card to attack with it

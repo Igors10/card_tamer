@@ -12,6 +12,13 @@ public class ReadyButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
     [SerializeField] Image sprite;
     [SerializeField] GameObject buttonGlow;
 
+    int sentStateNr = -1;
+
+    /// <summary>
+    /// Online: the local player is done with the current state (the press can still be on its way to the server)
+    /// </summary>
+    public bool ReadySent => sentStateNr == GameManager.instance.stateNr;
+
     public void UpdateButtonState(string customButtonText = null)
     {
         Debug.Log("Ready button text was updated to " + customButtonText);
@@ -31,7 +38,7 @@ public class ReadyButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
         buttonGlow.SetActive(false);
 
         // the cards are arranged
-        if (GameManager.instance.currentState == GameState.PLACING) RatBuddy.instance.ClearHint("ArrangeHint", "ArrangeProtectHint", "ArrangeBuffHint");
+        if (GameManager.instance.currentState == GameState.PLACING) RatBuddy.instance.ClearHint("ArrangeHint");
 
         // starting cards: the first press only brings up the stickers,
         // the second one puts the cards in the hand (online they're sent before the Ready)
@@ -41,6 +48,7 @@ public class ReadyButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
         if (!GameManager.instance.playerConfig.offlineMatch)
         {
             button.interactable = false;
+            sentStateNr = GameManager.instance.stateNr;
 
             // the field order was only changed here, the other game gets it before the Ready
             if (GameManager.instance.currentState == GameState.PLACING) MatchNetwork.instance.SendArrange(GameManager.instance.player);

@@ -15,6 +15,7 @@ public class NotesUI : MonoBehaviour
 
     [Header("note button")]
     [SerializeField] GameObject noteButton; // half transparent, full opacity while hovered
+    public Transform NoteButton => noteButton.transform; // rat pointer target
     [SerializeField] Image[] noteButtonImages;
     [SerializeField] float buttonIdleAlpha = 0.5f;
     [SerializeField] TextMeshProUGUI sendHint; // "{player's name}" is replaced with the opponent's name
@@ -206,11 +207,24 @@ public class NotesUI : MonoBehaviour
     // RECEIVING
     // ===============
 
+    public bool Muted { get; private set; }
+
+    /// <summary>
+    /// Muted: notes from the other player don't show up (also not later), the one on the screen closes (OpponentMenu)
+    /// </summary>
+    public void SetMuted(bool muted)
+    {
+        Muted = muted;
+        if (muted) getNote.SetActive(false);
+    }
+
     /// <summary>
     /// A note from the other player (MatchNetwork), it stays until closed. A new one replaces the old one
     /// </summary>
     public void ReceiveNote(byte[] png)
     {
+        if (Muted) return;
+
         Texture2D texture = new Texture2D(2, 2);
         if (!texture.LoadImage(png)) { Destroy(texture); return; }
 

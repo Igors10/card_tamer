@@ -25,6 +25,8 @@ public class GameManager : MonoBehaviour
     public bool yourTurn;
     [HideInInspector] public Player firstPlayer; // starts every placing phase. Offline always the player, online chosen by the server
     bool matchStarted; // online matches wait for MatchNetwork to start them
+    public bool MatchStarted => matchStarted;
+    [SerializeField] float opponentLoadTime = 40f; // online: an opponent who hasn't loaded the Board by then isn't coming
     [HideInInspector] public int stateNr; // counts state transitions, online commands wait until both games are in the same state
     [HideInInspector] public bool waitingForRemote; // online: the other player's turn, their next move can be applied
     [HideInInspector] public bool gameOver;
@@ -231,6 +233,11 @@ public class GameManager : MonoBehaviour
     /// </summary>
     public void OnOpponentLeft() => OnOpponentLeft(null);
 
+    /// <summary>
+    /// Online: the other player's moves stopped coming long after their time ran out (TurnTimer), counts as leaving
+    /// </summary>
+    public void OnOpponentTimedOut() => OnOpponentLeft(opponent.playerName + " took too long");
+
     void OnOpponentLeft(string customMessage)
     {
         if (playerConfig.offlineMatch || opponentLeft) return;
@@ -285,7 +292,12 @@ public class GameManager : MonoBehaviour
         if (!matchStarted)
         {
             loadingFog.StartLoading("Waiting for opponent...");
-            while (!matchStarted) yield return null;
+            float waitUntil = Time.unscaledTime + opponentLoadTime;
+            while (!matchStarted)
+            {
+                if (Time.unscaledTime > waitUntil) OnOpponentLeft();
+                yield return null;
+            }
             loadingFog.StopLoading();
         }
 
@@ -299,6 +311,7 @@ public class GameManager : MonoBehaviour
             TransitionGameState(debugStartInPlacing ? GameState.PLACING : GameState.BUYING);
             player.playerUI.Refresh();
             yield return StartCoroutine(loadingFog.LoadingAnimation(loadingTime));
+            if (currentState == GameState.PLACING) RatBuddy.instance.Hint("ArrangeHint");
             yield break;
         }
 
@@ -530,16 +543,6 @@ public class GameManager : MonoBehaviour
                 // arranging cards, ready when the order is good
                 readyButton.gameObject.SetActive(true);
                 readyButton.UpdateButtonState();
-
-                // Rat buddy: the board first (your cards, the opponent's, the "hidden" icon), then how to arrange
-                // (all arrange hints go away on Ready, the Guard and Cheerer ones show when the card is clicked, Card)
-                if (player.cardsOnField.Count > 0)
-                {
-                    Transform yourCards = player.cardsOnField[0].transform.parent;
-                    Transform opponentCards = handManager.opponentHand.transform;
-                    RatBuddy.instance.CommentAt("BoardComment", null, yourCards, opponentCards, opponentCards, opponentCards, player.cardsOnField[0].HiddenIcon);
-                }
-                RatBuddy.instance.Hint("ArrangeHint");
                 break;
 
             case GameState.BATTLING:
@@ -642,6 +645,7 @@ public class GameManager : MonoBehaviour
     /// </summary>
     IEnumerator FogTransition(GameState nextState)
     {
+        RatBuddy.instance.ClearHint("NoteSendComment"); // the wait is over
         yield return StartCoroutine(loadingFog.ApplyLoadingFog(true));
         managerUI.EnableUI(false);
         TransitionGameState(nextState);
@@ -663,6 +667,7 @@ public class GameManager : MonoBehaviour
         opponent.playerUI.ShowHearts();
         while (managerUI.boardTitle.activeSelf) yield return null;
         readyButton.button.gameObject.SetActive(true);
+        RatBuddy.instance.Hint("ArrangeHint"); // goes away on Ready, the board is explained after that (FightManager)
         yield return StartCoroutine(handManager.ShowArrangeRow(true));
     }
 

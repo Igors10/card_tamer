@@ -84,9 +84,8 @@ public class FireballShot : MonoBehaviour
         fireball.enabled = false;
         if (hitBurst != null) UIParticleBurst.Spawn(hitBurst, transform.TransformPoint(to), transform.parent);
 
-        // waiting for the last embers before removing everything
-        yield return new WaitForSeconds(emberLifeRange.y);
-        Destroy(gameObject);
+        // done right at the hit, the last embers fade out on their own
+        Destroy(gameObject, emberLifeRange.y);
     }
 
     IEnumerator Ember(Vector2 position)

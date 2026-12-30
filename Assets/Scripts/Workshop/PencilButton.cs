@@ -16,8 +16,6 @@ public class PencilButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
     public Material defaultMaterial;
     public Button button;
     [SerializeField] CartoonShakeEffect cartoonShakeEffect;
-    [SerializeField] float takenAlpha = 0.3f; // online: the other player's color
-    CanvasGroup canvasGroup;
 
     [Header("upscaling effect")]
     [SerializeField] bool upscaleOnHover;
@@ -126,17 +124,6 @@ public class PencilButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
     public void SetColor(Color colorToSet)
     {
         pencilColorImage.color = colorToSet;
-    }
-
-    /// <summary>
-    /// Online: the other player has this color, the pencil fades and can't be clicked
-    /// </summary>
-    public void SetTaken(bool taken)
-    {
-        button.interactable = !taken;
-        if (canvasGroup == null && !pencil.TryGetComponent(out canvasGroup)) canvasGroup = pencil.AddComponent<CanvasGroup>();
-        canvasGroup.alpha = taken ? takenAlpha : 1f;
-        if (taken) Highlight(false);
     }
 
     /// <summary>

@@ -24,6 +24,7 @@ public class ShopManager : MonoBehaviour
     string stickerLabelText;
     [SerializeField] TextMeshProUGUI nextStarAmountText;
     [SerializeField] Player player;
+    [SerializeField] KnownCardsIcon knownCardsIcon; // the rat points at it
 
     [Header("prices")]
     public int drawCardPrice;
@@ -152,7 +153,7 @@ public class ShopManager : MonoBehaviour
         // a "-price" slowly rises from the counter
         if (price > 0)
         {
-            AudioManager.instance.PlaySFX("CashSFX");
+            AudioManager.instance.PlaySFX("CashSFX", 0.5f);
             if (spendRoutine != null) StopCoroutine(spendRoutine);
             spendText.transform.localPosition = spendTextStart;
             spendRoutine = StartCoroutine(SpendText(price));
@@ -213,6 +214,7 @@ public class ShopManager : MonoBehaviour
     {
         openingCardMaking = false;
         HideSpendText();
+        if (RatBuddy.instance != null) RatBuddy.instance.ClearHint(shopComments); // the rest play when the shop is back
     }
 
     /// <summary>
@@ -222,7 +224,7 @@ public class ShopManager : MonoBehaviour
     {
         int price = special ? drawSpecialPrice : drawCardPrice;
         bool handFull = player.cardsInHand.Count >= GameManager.instance.maxHandSize;
-        if (openingCardMaking) return;
+        if (openingCardMaking || GameManager.instance.readyButton.ReadySent) return;
         if (!shopLoaded || price > player.shopStars || handFull || (special && player.HasSpecialCard()))
         {
             slot.Shake();
@@ -233,6 +235,7 @@ public class ShopManager : MonoBehaviour
         StartCoroutine(OpenCardMaking(special));
     }
 
+    public bool OpeningCardMaking => openingCardMaking;
     bool openingCardMaking; // a card was bought, the shop waits a moment so the spending can be seen (nothing else can be bought meanwhile)
 
     IEnumerator OpenCardMaking(bool special)
@@ -272,7 +275,7 @@ public class ShopManager : MonoBehaviour
     {
         int offerIndex = Array.IndexOf(stickerOffers, dropped);
         Card card = slot.HandCard;
-        if (offerIndex < 0 || card == null || openingCardMaking) return;
+        if (offerIndex < 0 || card == null || openingCardMaking || GameManager.instance.readyButton.ReadySent) return;
         if (!card.cardData.CanAddSticker || StickerPriceFor(player) > player.shopStars)
         {
             slot.Shake();
@@ -353,7 +356,11 @@ public class ShopManager : MonoBehaviour
     IEnumerator CreateShopStars()
     {
         // if stars were already created don't make more
-        if (skipStarAppearance) yield break;
+        if (skipStarAppearance)
+        {
+            StartCoroutine(RatShopTalk()); // goes on if making a card interrupted it
+            yield break;
+        }
 
         // the shop is hidden before the workshop fully loaded
         shopLoaded = false;
@@ -383,20 +390,10 @@ public class ShopManager : MonoBehaviour
         }
 
         // CHAT WITH RAT
-        // lost round (= lost a heart): a warning if only one heart is left, then the rat encourages you
+        // lost round (= lost a heart): a warning if only one heart is left (the roast comes last, after the tutorials)
         bool lostRound = GameManager.instance.battleManager.lostCurrentRound;
-        if (lostRound)
-        {
-            if (player.health == 1) yield return RatSmart.instance.PlayDialogue("OneHeartLeftDial");
-            yield return RatSmart.instance.PlayDialogue("lose");
-        }
+        if (lostRound && player.health == 1) yield return RatSmart.instance.PlayDialogue("OneHeartLeftDial");
 
-        // shop tutorial
-        if (RatSmart.instance.shopExplained == false)
-        {
-            yield return RatSmart.instance.PlayDialogue("ShopExplainDial");
-            RatSmart.instance.shopExplained = true;
-        }
         // adding the star if player lost previous round
         if (lostRound)
         {
@@ -404,8 +401,10 @@ public class ShopManager : MonoBehaviour
             for (int i = 0; i < bonusStarsOnLose; i++)
             {
                 AddShopStar();
-            } 
+            }
+            roastWaiting = true;
         }
+        StartCoroutine(RatShopTalk());
 
         // a star for every card the opponent's Beast destroyed
         for (; player.compensationStars > 0; player.compensationStars--)
@@ -415,6 +414,49 @@ public class ShopManager : MonoBehaviour
         }
 
         Refresh();
+    }
+
+    // RAT
+    // ===============
+
+    static readonly string[] shopComments = { "WorkshopComment", "StarsComment", "BuyCardComment", "ShopStickerComment", "EnemyCardsComment" }; // in this order
+    int nextShopComment;
+    bool roastWaiting; // lost round, the roast comes after the shop tutorial
+
+    /// <summary>
+    /// First shop: the tutorial comments one after another, then the roast if the round was lost.
+    /// Stops when the shop is hidden (a card is being made) and goes on with the next comment when it's back
+    /// </summary>
+    IEnumerator RatShopTalk()
+    {
+        while (!RatSmart.instance.shopExplained && nextShopComment < shopComments.Length)
+        {
+            string comment = shopComments[nextShopComment];
+            nextShopComment++;
+            RatBuddy.instance.LateCommentAt(comment, ShopCommentTarget(comment));
+            yield return RatBuddy.instance.WaitUntilQuiet();
+        }
+        RatSmart.instance.shopExplained = true;
+
+        if (roastWaiting) RatSmart.instance.Roast();
+        roastWaiting = false;
+    }
+
+    /// <summary>
+    /// What the rat points at (null = nothing)
+    /// </summary>
+    Transform ShopCommentTarget(string comment)
+    {
+        switch (comment)
+        {
+            case "StarsComment": return starsObj.transform;
+            case "BuyCardComment":
+                ShopCardSlot emptySlot = Array.Find(cardSlots, slot => slot.HandCard == null);
+                return (emptySlot != null) ? emptySlot.CardSpot : null;
+            case "ShopStickerComment": return stickerOffers[0].transform;
+            case "EnemyCardsComment": return knownCardsIcon.Icon;
+            default: return null;
+        }
     }
 
     /// <summary>

@@ -35,6 +35,8 @@ public class RatSmart : MonoBehaviour
     [HideInInspector] public bool dialoguesOff; // debug start in placing/shop: no dialogues at all
 
 
+    public bool Talking => RSobj.activeSelf;
+
     bool clicked;
 
     private void Awake()
@@ -66,9 +68,6 @@ public class RatSmart : MonoBehaviour
             case "win":
                 dialogueToPlay = winDialogues[UnityEngine.Random.Range(0, winDialogues.Count)];
                 break;
-            case "lose":
-                dialogueToPlay = lostDialogues[UnityEngine.Random.Range(0, lostDialogues.Count)];
-                break;
             default:
                 dialogueToPlay = Array.Find(allDialogues, x => x.name == dialogueName); // finding the dialogue with the matching name
                 if (dialogueToPlay == null) { dialogueToPlay = defaultDialogue; Debug.Log("RatSmart: dialogue was not found"); }
@@ -78,9 +77,19 @@ public class RatSmart : MonoBehaviour
         yield return PlayDialogueObj(dialogueToPlay);
     }
 
+    /// <summary>
+    /// Lost round: a random roast in the rat buddy's bubble, in every match (off for now, GameData.RoastsOn)
+    /// </summary>
+    public void Roast()
+    {
+        if (GameData.RoastsOn) RatBuddy.instance.Say(lostDialogues[UnityEngine.Random.Range(0, lostDialogues.Count)]);
+    }
+
     public IEnumerator PlayDialogueObj(RSDialogueObj dialogue)
     {
         if (dialoguesOff) yield break;
+
+        clicked = false; // a click from before the dialogue (e.g. skipping an animation) doesn't skip its first line
 
         // Enabling the rat
         RSobj.SetActive(true);

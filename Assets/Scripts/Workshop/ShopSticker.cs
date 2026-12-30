@@ -20,6 +20,7 @@ public class ShopSticker : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
     CanvasGroup group;
     float rightPivotX, rightPosX; // the tooltip's usual side (right of the icon)
     bool tooltipSideSaved;
+    const float maxTooltipSlide = 55f; // about the gap between the icon and the text, in UI pixels
 
     public Sticker Offered { get; private set; } // null once it's bought
     public Button Button => button;
@@ -81,14 +82,22 @@ public class ShopSticker : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
         Vector3[] corners = new Vector3[4];
         rt.GetWorldCorners(corners);
         RectTransform screen = (RectTransform)GetComponentInParent<Canvas>().rootCanvas.transform;
-        if (screen.InverseTransformPoint(corners[2]).x <= screen.rect.xMax) return;
+        float overflow = screen.InverseTransformPoint(corners[2]).x - screen.rect.xMax;
+        if (overflow <= 0) return;
+
+        // only a bit too wide: it moves closer to the icon
+        if (overflow <= maxTooltipSlide)
+        {
+            rt.position += Vector3.left * overflow * screen.lossyScale.x;
+            return;
+        }
 
         rt.pivot = new Vector2(1 - rightPivotX, rt.pivot.y);
         rt.anchoredPosition = new Vector2(-rightPosX, rt.anchoredPosition.y);
     }
 
     /// <summary>
-    /// Fades the icon when the player can't afford it (the price, its star and the hover text stay clear)
+    /// Fades the icon and hides its background when the player can't afford it (the price, its star and the hover text stay clear)
     /// </summary>
     public void SetDimmed(bool dimmed)
     {
@@ -100,6 +109,7 @@ public class ShopSticker : MonoBehaviour, IPointerEnterHandler, IPointerExitHand
             IgnoreFade(tooltip.gameObject);
         }
         group.alpha = dimmed ? dimmedAlpha : 1f;
+        icon.ShowBackground(!dimmed);
     }
 
     static void IgnoreFade(GameObject child)

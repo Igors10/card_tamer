@@ -28,7 +28,7 @@ public class TitleScreen : MonoBehaviour
     // these fade in (AutoFade) together once the letters are in
     [SerializeField] GameObject titleCards; // cards behind the title
     [SerializeField] GameObject[] menuButtons;
-    [SerializeField] GameObject[] introDoodles;
+    [SerializeField] GameObject[] introDoodles; // pop up one by one after the rest
 
     [Header("play mode screen")]
     [SerializeField] RectTransform menuPan; // holds the title screen and the play mode screen below it, moving it up looks like the camera moving down
@@ -90,7 +90,7 @@ public class TitleScreen : MonoBehaviour
     }
 
     /// <summary>
-    /// First time after launching: fog lifts, the title letters fly in, then the cards, buttons and doodles fade in together.
+    /// First time after launching: fog lifts, the title letters fly in, then the cards and buttons fade in together, then the doodles pop up one by one.
     /// Later (back from a match or the lobby) everything is already there when the fog lifts
     /// </summary>
     IEnumerator Intro()
@@ -110,18 +110,23 @@ public class TitleScreen : MonoBehaviour
         while (letters.Playing) yield return null;
 
         ShowIntroObjects(true);
+        yield return new WaitForSeconds(titleCards.GetComponent<AutoFade>().fadeInTime);
+        yield return Animations.instance.AppearOneByOne(introDoodles);
     }
 
     /// <summary>
     /// Turns on the objects hidden for the intro (the gallery button only if the player has saved drawings).
-    /// Not animated: their fades are turned off, they're just there (the title too)
+    /// Not animated: their fades are turned off, they're just there (the title and the doodles too)
     /// </summary>
     void ShowIntroObjects(bool animated)
     {
         List<GameObject> objects = new List<GameObject> { titleCards };
         objects.AddRange(menuButtons);
-        objects.AddRange(introDoodles);
-        if (!animated) objects.Add(title);
+        if (!animated)
+        {
+            objects.Add(title);
+            objects.AddRange(introDoodles);
+        }
 
         foreach (GameObject obj in objects)
         {
@@ -197,6 +202,15 @@ public class TitleScreen : MonoBehaviour
     {
         if (panRoutine != null || currentTransition != null) return;
         galleryButton.SetActive(galleryMenu.HasDrawings);
+
+        // doodles of deleted drawings change to other ones
+        unusedDrawings.Clear();
+        List<UnitPreset> drawings = Gallery.GetPlayerDrawings();
+        foreach (MenuDoodle doodle in menuPan.GetComponentsInChildren<MenuDoodle>(true))
+        {
+            if (!drawings.Contains(doodle.doodleData)) doodle.ShowNewDoodle();
+        }
+
         PanMenu(Vector2.zero);
     }
 
@@ -294,11 +308,17 @@ public class TitleScreen : MonoBehaviour
     /// </summary>
     public void CreateOnlineMatchButton() => OpenLobby(true);
 
-    void OpenLobby(bool host)
+    /// <summary>
+    /// Goes to the lobby scene to look for a random opponent
+    /// </summary>
+    public void QuickMatchButton() => OpenLobby(false, true);
+
+    void OpenLobby(bool host, bool quickMatch = false)
     {
         if (currentTransition != null || panRoutine != null) return;
 
         GameData.hostingLobby = host;
+        GameData.quickMatch = quickMatch;
         currentTransition = StartCoroutine(GoToLobby());
     }
 
@@ -307,6 +327,23 @@ public class TitleScreen : MonoBehaviour
         AudioManager.instance.PlaySFX("ButtonSFX");
         yield return StartCoroutine(loadingFog.ApplyLoadingFog(true));
         SceneManager.LoadScene("Lobby");
+    }
+
+    List<UnitPreset> unusedDrawings = new List<UnitPreset>(); // gallery drawings no doodle has shown yet, refilled when it runs out
+    public bool DoodlesFromGallery { get; private set; }
+
+    /// <summary>
+    /// Random drawing from the player's gallery (no repeats until all were shown), an enemy preset if the gallery is empty
+    /// </summary>
+    public UnitPreset GetRandomDoodle()
+    {
+        if (unusedDrawings.Count == 0) unusedDrawings = Gallery.GetPlayerDrawings();
+        DoodlesFromGallery = unusedDrawings.Count > 0;
+        if (!DoodlesFromGallery) return cardDatabase.GetRandomBasicPreset();
+
+        UnitPreset drawing = unusedDrawings[Random.Range(0, unusedDrawings.Count)];
+        unusedDrawings.Remove(drawing);
+        return drawing;
     }
 
     /// <summary>

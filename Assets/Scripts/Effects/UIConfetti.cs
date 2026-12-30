@@ -36,7 +36,6 @@ public class UIConfetti : MonoBehaviour
     // plays every time the confetti fires
     [Header("sound")]
     [SerializeField] string sound = "FanfaresSFX";
-    [SerializeField] float soundVolume = 0.35f;
     [SerializeField] float soundPitch = 1.25f;
 
     // confetti cannons in both bottom corners
@@ -91,7 +90,7 @@ public class UIConfetti : MonoBehaviour
     /// </summary>
     public void Burst()
     {
-        PlaySound();
+        PlaySound(0.2f);
         FireCannons(burstCount);
     }
 
@@ -100,7 +99,7 @@ public class UIConfetti : MonoBehaviour
     /// </summary>
     public void Celebrate()
     {
-        PlaySound();
+        PlaySound(0.35f);
         StopAllCoroutines();
         StartCoroutine(CannonShots());
     }
@@ -114,7 +113,7 @@ public class UIConfetti : MonoBehaviour
         }
     }
 
-    void PlaySound() => AudioManager.instance.PlaySFX(sound, soundVolume, soundPitch);
+    void PlaySound(float volume) => AudioManager.instance.PlaySFX(sound, volume, soundPitch);
 
     void FireCannons(int countPerCorner)
     {

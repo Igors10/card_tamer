@@ -28,6 +28,11 @@ public class LoadingFog : MonoBehaviour
     /// </summary>
     public bool held;
 
+    /// <summary>
+    /// From the moment it comes down until it's fully lifted (timers wait)
+    /// </summary>
+    public bool Covering { get; private set; } = true;
+
     void Awake()
     {
         coverPosition = transform.localPosition;
@@ -47,6 +52,7 @@ public class LoadingFog : MonoBehaviour
         }
 
         int myMove = ++moveNr;
+        if (isApplied) Covering = true;
         float t = 0;
         Vector3 startingPosition = transform.localPosition;
         Vector3 targetPosition = (isApplied) ? coverPosition : coverPosition - new Vector3(0, Camera.main.pixelHeight + 600f, 0);
@@ -62,6 +68,7 @@ public class LoadingFog : MonoBehaviour
             transform.localPosition = Vector3.Lerp(startingPosition, targetPosition, coolT);
             yield return null;
         }
+        if (!isApplied) Covering = false;
     }
 
     /// <summary>

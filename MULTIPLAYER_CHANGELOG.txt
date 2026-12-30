@@ -290,3 +290,47 @@ What changed in multiplayer and when. How it works now: MULTIPLAYER_NOTES.txt
   - DraftPick command removed (with SendDraftPick, its CanApply wait and the
     shared pool). Starting cards are always the quick start.
   - Not tested with two players yet.
+
+2026-12-29  Quick Match and turn timers
+  - Quick Match: random opponent through a public Unity Lobby list that holds
+    Relay codes (QuickMatch.cs, notes 3a). Starts by itself, offers a bot after
+    30s.
+  - Turn timers in online matches (TurnTimer.cs): on a timeout your own game
+    decides and sends the normal command. Opponent silent for too long, or
+    never loading the Board = left. The starting cards and workshop clocks
+    start once the other player is ready.
+  - Tested with two players: both pressing Quick Match at once, color and
+    starting card timeouts. Not tested yet: the other timeouts, cancel, bot
+    offer, host leaving, opponent watchdog.
+
+2026-12-29  One clock for the whole match start
+  - The color pick has no timer of its own any more: color and starting cards
+    share one clock (240s), it starts once the other player is ready. Time's
+    up without a color -> random color first, then the cards are filled in.
+  - Dice limit 10s -> 20s.
+  - Not tested with two players yet.
+
+2026-12-29  Lock picks at random
+  - Lock's card is picked with GameRandom (FightManager.LockCards), no Choice
+    command any more.
+  - Not tested with two players yet.
+
+
+2026-12-30  Block drawings, mute notes, report buttons
+  - OpponentMenu.cs: local only, no new RPCs or commands. ApplyCreateCard swaps
+    the art of new opponent cards while drawings are blocked, ReceiveNote drops
+    notes while muted.
+  - Not tested with two players yet.
+
+2026-12-30  Color pick
+  - Fixed: the guaranteed sticker of the color was never given online (FishNet
+    cuts colors to two decimals, no exact match). Player colors now only have
+    two decimals and the lookup allows a 0.01 difference.
+  - Both players can pick the same color, taken colors are not turned down or
+    faded any more.
+  - Not tested with two players yet.
+
+2026-12-30  Locked cards unlock earlier
+  - A locked card unlocks at the end of its owner's turn (FightManager.Fight), not
+    at the end of the locking player's next turn. Both games do it, no command.
+  - Not tested with two players yet.

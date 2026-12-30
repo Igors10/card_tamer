@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: TieCom
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
-  - If power is the same, attacking card wins
+  - If power is the same, both cards get knocked out

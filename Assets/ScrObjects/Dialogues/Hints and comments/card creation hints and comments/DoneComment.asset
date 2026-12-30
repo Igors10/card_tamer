@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: DoneComment
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
-  - Press this when you'll finish the drawing
+  - Press "ready" when you finish the drawing

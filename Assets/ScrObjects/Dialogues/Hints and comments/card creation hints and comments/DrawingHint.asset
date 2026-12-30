@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: DrawingHint
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
-  - Think of something cool and draw it
-  - How about- {drawing idea}
-  - Or anything else, what do I know
-  - Draw here
+  - First, think of something cool to draw
+  - How about- a {drawing idea}
+  - Or anything else, what do I know, I'm just a rat
+  - When you have an idea, draw here

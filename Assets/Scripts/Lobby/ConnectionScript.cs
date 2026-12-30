@@ -37,6 +37,17 @@ public class ConnectionScript : MonoBehaviour
     /// This machine's client isn't connected and isn't trying to (a new JoinAsync can start)
     /// </summary>
     public bool ClientStopped => networkManager.TransportManager.Transport.GetConnectionState(false) == LocalConnectionState.Stopped;
+
+    /// <summary>
+    /// This machine runs the server and its own client is connected to it
+    /// </summary>
+    public bool Hosting => networkManager.IsServerStarted && networkManager.ClientManager.Started;
+
+    /// <summary>
+    /// Host: someone else is connected too
+    /// </summary>
+    public bool GuestConnected => networkManager.ServerManager.Clients.Count > 1;
+
     UnityTransport unityTransport;
     bool wasConnected = false;
 
@@ -125,7 +136,7 @@ public class ConnectionScript : MonoBehaviour
     public void Leave()
     {
         joinCode = "";
-        if (networkManager.ClientManager.Started) networkManager.ClientManager.StopConnection();
+        if (!ClientStopped) networkManager.ClientManager.StopConnection(); // also while it's still connecting
         if (networkManager.ServerManager.Started) networkManager.ServerManager.StopConnection(true);
     }
 
@@ -165,7 +176,7 @@ public class ConnectionScript : MonoBehaviour
     /// <summary>
     /// Relay needs a signed in player. Players never see this: it's an anonymous account made on the spot
     /// </summary>
-    static async Task SignInAsync()
+    public static async Task SignInAsync()
     {
         if (UnityServices.State == ServicesInitializationState.Uninitialized)
         {

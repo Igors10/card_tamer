@@ -13,9 +13,7 @@ MonoBehaviour:
   m_Name: BoardComment
   m_EditorClassIdentifier: Assembly-CSharp::RSDialogueObj
   line:
-  - Ready for some action?
-  - This is your hand of pretty cards
-  - This is hand of your opponent cards
-  - You can't see them now, but I do
-  - They're ugly, your opponent sucks at drawing
-  - This icon means opponent can't see this card
+  - Those are your cards
+  - This is hand of your opponent
+  - You can't see their cards yet, but I do (they ugly)
+  - This "?" icon means opponent haven't seen this card yet

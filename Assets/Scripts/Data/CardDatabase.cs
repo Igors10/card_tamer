@@ -43,7 +43,7 @@ public class CardDatabase : ScriptableObject
 
     // COLORS
     // ========================================================
-    public List<Color> allPlayerColors;
+    public List<Color> allPlayerColors; // only two decimals, online FishNet cuts off the rest
     // guaranteed sticker of each color at the match start color select (same order as allPlayerColors).
     // Only that many colors can be picked there, the rest are gallery colors
     public List<AbilityObj> colorStickers;
@@ -58,7 +58,16 @@ public class CardDatabase : ScriptableObject
     /// </summary>
     public AbilityObj GetColorSticker(Color color)
     {
-        int index = allPlayerColors.IndexOf(color);
+        int index = GetPlayerColorIndex(color);
         return (index >= 0 && index < PickableColorCount) ? colorStickers[index] : null;
+    }
+
+    /// <summary>
+    /// Place in allPlayerColors, -1 = not a player color. Colors sent online can arrive 0.01 darker (0.9 as 0.89), so it doesn't have to be exact
+    /// </summary>
+    public int GetPlayerColorIndex(Color color)
+    {
+        const float tolerance = 0.015f;
+        return allPlayerColors.FindIndex(c => Mathf.Abs(c.r - color.r) < tolerance && Mathf.Abs(c.g - color.g) < tolerance && Mathf.Abs(c.b - color.b) < tolerance);
     }
 }

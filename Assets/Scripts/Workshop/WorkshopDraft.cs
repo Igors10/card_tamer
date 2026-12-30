@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Starting cards (and cards bought in the shop): the drawing screen starts with blank cards. Once they're drawn and named,
+/// Starting cards: the drawing screen starts with blank cards. Once they're drawn and named,
 /// Ready brings up a row of stickers and each card gets one dragged onto it, the next Ready is the real one
-/// (the cards go to the hand, online the other game gets them then too)
+/// (the cards go to the hand, online the other game gets them then too).
+/// Card bought in the shop: one blank card with the stickers next to it from the start, Ready comes once it has art, a name and a sticker
 /// </summary>
 public class WorkshopDraft : MonoBehaviour
 {
@@ -24,7 +25,10 @@ public class WorkshopDraft : MonoBehaviour
     [SerializeField] float drawSlotSpacing = 400f;
     [SerializeField] float drawSlotScale = 1.3f;
     [SerializeField] float shopCardScale = 1.5f; // shop: the only card, bigger
-    [SerializeField] float shopCardOffsetY = 50f; // shop: the bigger card moves up, away from the stickers
+    [SerializeField] float shopCardOffsetY = 50f; // shop: the bigger card moves up, so its buttons fit under it
+    [SerializeField] Vector2 shopStickerOffset = new Vector2(330f, -75f); // shop: middle of the sticker column, from the card's middle (higher and it touches the hint note's star)
+    [SerializeField] float shopStickerSpacing = 205f;
+    [SerializeField] float shopStickerShift = 30f; // shop: the second sticker is this much further right (offset + shift above 360 and the hover text doesn't fit on the right)
     [SerializeField] UIParticleBurst artStars; // fly out of a card when it gets its art (drawn or from the gallery button)
     [SerializeField] float artStarsIntensity = 2f;
 
@@ -33,6 +37,7 @@ public class WorkshopDraft : MonoBehaviour
     [SerializeField] Transform markerTarget;
     [SerializeField] Transform eraserTarget;
     [SerializeField] Transform doneButtonTarget;
+    [SerializeField] GameObject ideaButton; // drawing idea button next to the canvas, first match: only there from the second card on
 
     /// <summary>
     /// Blank card, gets its art from the canvas and its name on the drawing screen (goes to the hand and to the other game on Ready)
@@ -57,14 +62,14 @@ public class WorkshopDraft : MonoBehaviour
 
     readonly List<DrawSlot> drawSlots = new List<DrawSlot>();
     readonly List<DraftSticker> rowStickers = new List<DraftSticker>();
-    bool stickerStep; // art and names are done, stickers go on
+    bool stickerStep; // the stickers are there (starting cards: art and names are final by then, shop card: from the start)
     DrawSlot drawingSlot; // the canvas is open for this one
     Workshop workshop;
-    DrawSlot ratNamingSlot; // rat tutorial: the first drawn card, waiting for its name
+    bool ratStrokeDone; // rat tutorial: something was drawn
     bool ratStickerDone; // rat tutorial: first sticker is on a card
 
     /// <summary>
-    /// Card bought in the shop: one empty card, then 3 stickers to pick from (works like the starting cards)
+    /// Card bought in the shop: one empty card and 3 stickers to pick from
     /// </summary>
     public bool MakingShopCard { get; private set; }
     public bool MakingSpecialCard { get; private set; }
@@ -109,11 +114,15 @@ public class WorkshopDraft : MonoBehaviour
         ShowDrawSlots();
 
         workshop.drawingCanvas.strokeDone = RatStrokeDone;
-        if (GameData.FirstTimePlaying && !RatSmart.instance.dialoguesOff) StartCoroutine(RatWelcome());
+        workshop.drawingCanvas.canvasLeft = RatCanvasLeft;
+
+        // the rat already said hi at the color select
+        RatBuddy.instance.ClearHint("ColorSelectHint", "RedColorComment");
+        StartCoroutine(RatCardDisplay());
     }
 
     /// <summary>
-    /// Shop: one blank card to draw and name, then Ready brings up 3 stickers (basic: the color's guaranteed sticker + 2 random ones, special: 3 special ones)
+    /// Shop: one blank card to draw and name, with 3 stickers next to it (basic: the color's guaranteed sticker + 2 random ones, special: 3 special ones)
     /// </summary>
     public void StartShopCard(Workshop owner, bool special)
     {
@@ -125,11 +134,13 @@ public class WorkshopDraft : MonoBehaviour
 
         drawSlots.Add(new DrawSlot());
         drawScreenStateNr = GameManager.instance.stateNr;
+        stickerStep = true;
         ShowDrawSlots();
+        BuildStickerRow();
     }
 
     /// <summary>
-    /// Ready on the drawing screen: art and names are final, the sticker row comes up.
+    /// Ready on the starting cards' drawing screen: art and names are final, the sticker row comes up.
     /// False = the stickers are already there (it's the real Ready)
     /// </summary>
     public bool TryStartStickerStep()
@@ -149,7 +160,8 @@ public class WorkshopDraft : MonoBehaviour
     }
 
     /// <summary>
-    /// Default stickers, then random ones, in a zig zag row under the cards (local random, the cards are sent with their stickers)
+    /// Default stickers, then random ones, in a zig zag row under the cards. Shop: in a column on the right of the card
+    /// (local random, the cards are sent with their stickers)
     /// </summary>
     void BuildStickerRow()
     {
@@ -159,13 +171,14 @@ public class WorkshopDraft : MonoBehaviour
         stickerRow.gameObject.SetActive(true);
         stickerRow.SetAsLastSibling(); // dragged stickers go over the cards
 
-        // shop card: the middle sticker is right under the card
-        float rowCenterX = MakingShopCard ? stickerRow.InverseTransformPoint(drawSlots[0].option.transform.position).x : 0f;
+        Vector3 shopColumn = stickerRow.InverseTransformPoint(drawSlots[0].option.transform.position) + (Vector3)shopStickerOffset;
         for (int i = 0; i < count; i++)
         {
             Sticker sticker = stickers[i];
             DraftSticker rowSticker = Instantiate(stickerPrefab, stickerRow);
-            Vector3 position = new Vector3(rowCenterX + (i - (count - 1) / 2f) * stickerSpacing, (i % 2 == 0) ? stickerZigZag : -stickerZigZag, 0);
+            float fromMiddle = i - (count - 1) / 2f;
+            Vector3 position = MakingShopCard ? shopColumn + new Vector3((i % 2 == 0) ? 0 : shopStickerShift, -fromMiddle * shopStickerSpacing, 0)
+                                              : new Vector3(fromMiddle * stickerSpacing, (i % 2 == 0) ? stickerZigZag : -stickerZigZag, 0);
             if (i == count - 1 && !MakingShopCard) position += (Vector3)lastStickerOffset;
             rowSticker.Init(sticker, position);
             rowSticker.dragStarted = RatStickerGrabbed;
@@ -236,8 +249,9 @@ public class WorkshopDraft : MonoBehaviour
     {
         if (!stickerStep) return;
 
-        // first sticker = the card is ready: glow behind it, over the other cards (the stickers stay on top)
-        if (slot.sticker == null)
+        // first sticker = the card is ready: glow behind it, over the other cards (the stickers stay on top).
+        // The shop card can still be missing its art, ShowDrawSlots does it there
+        if (slot.sticker == null && !MakingShopCard)
         {
             slot.option.transform.SetAsLastSibling();
             stickerRow.SetAsLastSibling();
@@ -298,7 +312,7 @@ public class WorkshopDraft : MonoBehaviour
             slot.slotCard.SetHasArt(false);
             slot.slotCard.drawClicked = () => OpenCanvas(thisSlot);
             slot.slotCard.galleryClicked = () => LoadFromGallery(thisSlot);
-            slot.slotCard.nameChanged = newName => { thisSlot.cardName = newName; RefreshSlot(thisSlot); ShowDrawSlots(); RatNamed(thisSlot); };
+            slot.slotCard.nameChanged = newName => { thisSlot.cardName = newName; RefreshSlot(thisSlot); ShowDrawSlots(); };
             slot.slotCard.stickerDropped = dropped => StickerDropped(thisSlot, dropped);
         }
 
@@ -317,16 +331,28 @@ public class WorkshopDraft : MonoBehaviour
             if (gallerySlot != null) RatBuddy.instance.HintOnceEver("GalleryLoadHint", gallerySlot.slotCard.GalleryButton);
         }
 
+        if (MakingShopCard) drawSlots[0].slotCard.PresentReady(HasCardsToGive);
+
         if (HasCardsToGive)
         {
-            workshop.ChangeHint(stickerStep ? "All cards are ready!" : "All cards are drawn!");
+            workshop.ChangeHint(MakingShopCard ? "The card is ready!" : stickerStep ? "All cards are ready!" : "All cards are drawn!");
             GameManager.instance.readyButton.gameObject.SetActive(true);
             GameManager.instance.readyButton.UpdateButtonState("Ready");        }
         else
         {
-            workshop.ChangeHint(stickerStep ? "Drag a sticker onto each card" : "Draw and name your cards");
+            workshop.ChangeHint(MakingShopCard ? ShopCardHint() : stickerStep ? "Drag a sticker onto each card" : "Draw and name your cards");
             GameManager.instance.readyButton.gameObject.SetActive(false);
         }
+    }
+
+    /// <summary>
+    /// What the shop card still needs
+    /// </summary>
+    string ShopCardHint()
+    {
+        DrawSlot slot = drawSlots[0];
+        if (slot.Done) return "Drag a sticker onto the card";
+        return (slot.sticker != null) ? "Draw and name the card" : "Draw the card and give it a sticker";
     }
 
     /// <summary>
@@ -363,6 +389,35 @@ public class WorkshopDraft : MonoBehaviour
         PlayArtStars(slot);
     }
 
+    /// <summary>
+    /// The timer ran out: cards without art become premade ones, missing names and stickers are random
+    /// </summary>
+    public void FillMissing()
+    {
+        foreach (DrawSlot slot in drawSlots)
+        {
+            if (slot.Done) continue;
+            CardDatabase database = GameManager.instance.cardDatabase;
+            UnitPreset premade = MakingSpecialCard ? database.GetRandomSpecialPreset() : database.GetRandomBasicPreset();
+            if (slot.art == null)
+            {
+                slot.preset = premade;
+                slot.art = premade.sprite;
+                slot.artColor = Colors.instance.GetDarkenColor(GameManager.instance.player.playerColor); // presets are made with the darker second color in mind
+            }
+            if (slot.cardName.Trim() == "") slot.slotCard.SetName(premade.unitName);
+            RefreshSlot(slot);
+        }
+
+        TryStartStickerStep();
+        foreach (DrawSlot slot in drawSlots)
+        {
+            if (slot.sticker != null) continue;
+            List<DraftSticker> free = rowStickers.FindAll(rowSticker => !drawSlots.Exists(other => other.rowSticker == rowSticker));
+            StickerDropped(slot, free[Random.Range(0, free.Count)]);
+        }
+    }
+
     void PlayArtStars(DrawSlot slot)
     {
         if (artStars != null) UIParticleBurst.SpawnOn(artStars, slot.option.card.transform, artStarsIntensity);
@@ -373,11 +428,35 @@ public class WorkshopDraft : MonoBehaviour
         drawingSlot = slot;
         drawSlotsParent.gameObject.SetActive(false);
         GameManager.instance.readyButton.gameObject.SetActive(false); // all cards can be done already, ShowDrawSlots brings it back
-        workshop.PickAbilityOption(slot.sticker);
+        workshop.PickAbilityOption(null); // the canvas doesn't show the sticker, it's already on the card
         if (slot.art != null) workshop.EditDrawing(slot.art, (slot.galleryPreset != null) ? slot.galleryPreset : slot.preset);
 
-        RatBuddy.instance.ClearHint("FirstCardHint", "GalleryLoadHint", "NamingHint");
-        RatBuddy.instance.HintAt("DrawingHint", canvasTarget);
+        RatBuddy.instance.ClearHint("FirstCardHint", "GalleryLoadHint");
+        if (!ratStrokeDone) RatBuddy.instance.Forget("DrawingHint"); // again if the player left the canvas without drawing
+        RatBuddy.instance.HintAtLast("DrawingHint", canvasTarget); // "draw here"
+
+        // first match: no idea button until the second card
+        bool hideIdeas = GameData.FirstTimePlaying && !RatSmart.instance.dialoguesOff && !ideaButtonShown;
+        ideaButton.SetActive(!hideIdeas);
+        if (hideIdeas && drawSlots.Exists(other => other != slot && other.art != null)) StartCoroutine(ShowIdeaButton());
+    }
+
+    bool ideaButtonShown;
+
+    /// <summary>
+    /// Second card of the first match: the drawing idea button appears with stars and the rat explains it
+    /// </summary>
+    IEnumerator ShowIdeaButton()
+    {
+        RatBuddy.instance.ClearHint("ComplimentComment", "FinishRestComment"); // still about the first card
+        yield return new WaitForSeconds(0.4f); // the canvas is seen without it first
+        if (drawingSlot == null || ideaButtonShown) yield break; // left the canvas already, next time then
+
+        ideaButtonShown = true;
+        ideaButton.SetActive(true);
+        UIParticleBurst.SpawnOn(artStars, ideaButton.transform);
+        AudioManager.instance.PlaySFX("BuffSFX", 0.5f); // same as a modifier
+        RatBuddy.instance.CommentFrom("DrawingHintComment", Vector2.right, ideaButton.transform); // from the left, the bubble stays in its corner
     }
 
     /// <summary>
@@ -396,25 +475,43 @@ public class WorkshopDraft : MonoBehaviour
     }
 
     /// <summary>
-    /// The canvas made the art for the open slot (a premade card's or gallery drawing's name is used if it has none yet).
+    /// Name of the card on the canvas
+    /// </summary>
+    public string DrawingCardName => drawingSlot.cardName.Trim();
+
+    /// <summary>
+    /// Left the canvas with nothing on it: the card keeps the art it had
+    /// </summary>
+    public void DrawingExited()
+    {
+        drawingSlot = null;
+        ShowDrawSlots();
+
+        RatBuddy.instance.ClearHint("DrawingHint", "ToolsComment", "DoneComment", "DrawingHintComment");
+        // nothing drawn yet, the rat asks for the first card again
+        if (drawSlots.TrueForAll(slot => slot.art == null)) RatBuddy.instance.Rehint("FirstCardHint", LeftCard);
+    }
+
+    /// <summary>
+    /// The canvas made the art and the name for the open slot.
     /// galleryPreset = the drawing it was made from, null for a new one. Nothing is saved to the gallery before Ready
     /// </summary>
-    public void ArtDrawn(Sprite[] art, Color artColor, UnitPreset preset, Texture2D[] layers, string suggestedName, UnitPreset galleryPreset)
+    public void ArtDrawn(Sprite[] art, Color artColor, Texture2D[] layers, string cardName, UnitPreset galleryPreset)
     {
         DrawSlot slot = drawingSlot;
         drawingSlot = null;
         slot.art = art;
         slot.artColor = artColor;
-        slot.preset = preset;
+        slot.preset = null;
         slot.layers = layers;
         slot.galleryPreset = galleryPreset;
 
         drawSlotsParent.gameObject.SetActive(true);
-        if (slot.cardName.Trim() == "" && suggestedName != "") slot.slotCard.SetName(suggestedName); // refreshes through nameChanged
+        slot.slotCard.SetName(cardName); // refreshes through nameChanged
         RefreshSlot(slot);
         ShowDrawSlots();
         PlayArtStars(slot);
-        RatArtDrawn(slot, preset == null);
+        RatArtDrawn();
     }
 
     /// <summary>
@@ -432,6 +529,26 @@ public class WorkshopDraft : MonoBehaviour
         }
 
         RatBuddy.instance.ClearHint("GalleryLoadHint");
+
+        // online the starting cards stay on the screen until the other player is ready too (Workshop closes them)
+        if (!MakingShopCard && !gm.playerConfig.offlineMatch)
+        {
+            ClearStickerRow();
+            if (!gm.opponent.endStateReady)
+            {
+                RatBuddy.instance.ClearHint("RestStickersComment");
+                RatBuddy.instance.CommentOnceEver("NoteSendComment", null, NotesUI.instance.NoteButton);
+            }
+            return;
+        }
+        Close();
+    }
+
+    /// <summary>
+    /// The cards are gone from the screen
+    /// </summary>
+    public void Close()
+    {
         ClearDrawSlots();
         MakingShopCard = false;
         MakingSpecialCard = false;
@@ -439,51 +556,52 @@ public class WorkshopDraft : MonoBehaviour
     }
 
     // ==================== RAT TUTORIAL ============================
-    // first match: welcome, then the rat walks through the first card (draw, name) and the first sticker.
+    // first match: after the welcome and the color select the rat walks through the first card (draw, name) and the first sticker.
     // RatBuddy plays every line set once and only in the first match, so these are safe to call every time
 
     Transform LeftCard => drawSlots[0].option.card.transform;
 
-    IEnumerator RatWelcome()
+    /// <summary>
+    /// The blank cards are on the screen: what they are for, then the hint to draw the first one
+    /// </summary>
+    IEnumerator RatCardDisplay()
     {
-        yield return RatSmart.instance.PlayDialogue("WelcomeDial");
+        yield return RatSmart.instance.StartCoroutine(RatSmart.instance.PlayDialogue("CardDisplayDial")); // on the rat, so it always finishes
         RatBuddy.instance.HintFrom("FirstCardHint", Vector2.left, LeftCard); // from the right, the bubble stays where it is
     }
 
     void RatStrokeDone()
     {
+        ratStrokeDone = true;
         RatBuddy.instance.ClearHint("DrawingHint");
+    }
+
+    /// <summary>
+    /// The cursor leaves the canvas for the first time after drawing something: the tools and the done button get explained
+    /// </summary>
+    void RatCanvasLeft()
+    {
+        if (!ratStrokeDone) return;
         RatBuddy.instance.CommentAt("ToolsComment", markerTarget, eraserTarget);
         RatBuddy.instance.CommentAt("DoneComment", doneButtonTarget);
     }
 
     /// <summary>
-    /// Canvas is closed: the canvas comments stop, a drawing gets a compliment, then the name (unless it has one)
+    /// The name popup is open: the canvas comments stop, the rat asks for a name
     /// </summary>
-    void RatArtDrawn(DrawSlot slot, bool drawn)
+    public void RatNaming()
     {
-        RatBuddy.instance.ClearHint("DrawingHint", "ToolsComment", "DoneComment");
-        if (drawn) RatBuddy.instance.Comment("ComplimentComment");
-
-        if (ratNamingSlot != null)
-        {
-            // a card is still waiting for its name, the open canvas hid the hint
-            RatBuddy.instance.Rehint("NamingHint", ratNamingSlot.slotCard.NameField);
-            return;
-        }
-        if (slot.cardName.Trim() != "") RatBuddy.instance.Comment("FinishRestComment");
-        else
-        {
-            ratNamingSlot = slot;
-            RatBuddy.instance.HintAt("NamingHint", slot.slotCard.NameField);
-        }
+        RatBuddy.instance.ClearHint("DrawingHint", "ToolsComment", "DoneComment", "DrawingHintComment");
+        RatBuddy.instance.Hint("NamingHint");
     }
 
-    void RatNamed(DrawSlot slot)
+    /// <summary>
+    /// The card is drawn and named, back on the drawing screen
+    /// </summary>
+    void RatArtDrawn()
     {
-        if (slot != ratNamingSlot || slot.cardName.Trim() == "") return;
-        ratNamingSlot = null;
-        RatBuddy.instance.ClearHint("NamingHint");
+        RatBuddy.instance.ClearHint("DrawingHint", "ToolsComment", "DoneComment", "NamingHint", "DrawingHintComment");
+        RatBuddy.instance.Comment("ComplimentComment");
         RatBuddy.instance.Comment("FinishRestComment");
     }
 

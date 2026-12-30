@@ -16,9 +16,11 @@ public class GameOverDoodle : MonoBehaviour, IPointerClickHandler
     public System.Action<GameOverDoodle> onClick;
     Coroutine fade;
 
-    public void Show(Card card, string stat)
+    /// <summary>
+    /// Fills in the card, the doodle stays hidden until the game over screen pops it up
+    /// </summary>
+    public void SetCard(Card card, string stat)
     {
-        gameObject.SetActive(true);
         unitSprite.RefreshSprite(card.cardData.unitSprite, card.player.playerColor, card.cardData.secondaryColor);
         statText.text = stat;
         statGroup.alpha = 0f;
